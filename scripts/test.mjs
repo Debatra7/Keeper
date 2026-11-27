@@ -5,9 +5,9 @@ import { rmSync } from 'node:fs';
 await build({
   build: {
     lib: {
-      entry: 'src/lib/sync/sync.test.ts',
+      entry: 'src/tests/core.test.ts',
       formats: ['es'],
-      fileName: () => 'sync.test.js',
+      fileName: () => 'core.test.js',
     },
     outDir: 'dist-test',
     emptyOutDir: true,
@@ -17,7 +17,7 @@ await build({
   },
 });
 
-const result = spawnSync(process.execPath, ['dist-test/sync.test.js'], {
+const result = spawnSync(process.execPath, ['dist-test/core.test.js'], {
   stdio: 'inherit',
 });
 try {

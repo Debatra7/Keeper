@@ -1,0 +1,109 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, kvSet } from '../../infrastructure/local-store/db';
+import { useAuth } from '../auth/AuthProvider';
+import { getLimits, shouldPromptLogin, type Limits } from '../entitlements/service';
+import { applyUserSettingsToDom } from '../settings/services/theme';
+import { ANON_DATA_MARKER } from '../../shared/constants/config';
+
+// Workspace shell state: navigation, live settings application, limits,
+// proactive anonymous login prompt (spec §2.1, §25).
+
+export type View =
+  | { type: 'dashboard' }
+  | { type: 'collection'; id: string }
+  | {
+      type: 'panel';
+      panel: 'settings' | 'sync' | 'checkpoints' | 'transfer' | 'themes' | 'lists' | 'activity';
+    };
+
+interface WS {
+  view: View;
+  navigate: (v: View) => void;
+  settings: import('../../shared/types/domain').UserSettings | null;
+  limits: Limits | null;
+  isAnonymous: boolean;
+  loginPrompt: { show: boolean; reason: string };
+  dismissLoginPrompt: () => void;
+  refreshLimits: () => Promise<void>;
+}
+
+const Ctx = createContext<WS | null>(null);
+export function useWorkspace(): WS {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('useWorkspace outside provider');
+  return c;
+}
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { mode } = useAuth();
+  const isAnonymous = mode !== 'authenticated';
+  const [view, setView] = useState<View>({ type: 'dashboard' });
+  const [limits, setLimits] = useState<Limits | null>(null);
+  const [loginPrompt, setLoginPrompt] = useState({ show: false, reason: '' });
+  const [promptDismissed, setPromptDismissed] = useState(false);
+
+  const settings =
+    useLiveQuery(async () => {
+      const s = await db.settings.get('self');
+      return s ? (({ key: _k, ...rest }) => rest)(s) : null;
+    }, []) ?? null;
+
+  const navigate = useCallback((v: View) => setView(v), []);
+
+  // apply theme/settings to CSS variables (spec §8)
+  useEffect(() => {
+    applyUserSettingsToDom(settings);
+  }, [settings]);
+
+  const refreshLimits = useCallback(async () => {
+    setLimits(await getLimits(isAnonymous));
+    if (isAnonymous && !promptDismissed) {
+      setLoginPrompt(await shouldPromptLogin(true));
+    } else {
+      setLoginPrompt({ show: false, reason: '' });
+    }
+  }, [isAnonymous, promptDismissed]);
+
+  useEffect(() => {
+    void refreshLimits();
+    const t = setInterval(() => void refreshLimits(), 30_000);
+    return () => clearInterval(t);
+  }, [refreshLimits]);
+
+  // mark anonymous workspace so login flow knows a merge may be needed
+  useEffect(() => {
+    void (async () => {
+      if (isAnonymous) {
+        const counts = await Promise.all([
+          db.collections.count(),
+          db.bookmarks.count(),
+          db.widgets.count(),
+        ]);
+        if (counts.some((n) => n > 0)) await kvSet(ANON_DATA_MARKER, true);
+      }
+    })();
+  }, [isAnonymous]);
+
+  const dismissLoginPrompt = useCallback(() => {
+    setPromptDismissed(true);
+    setLoginPrompt({ show: false, reason: '' });
+  }, []);
+
+  return (
+    <Ctx.Provider
+      value={{
+        view,
+        navigate,
+        settings,
+        limits,
+        isAnonymous,
+        loginPrompt,
+        dismissLoginPrompt,
+        refreshLimits,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
+}

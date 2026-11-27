@@ -27,8 +27,8 @@ function signToken(payload: string, secret: string): string {
 function createSessionToken(adminKey: string): string {
   const payload = JSON.stringify({
     role: 'admin',
-    // 8-hour expiry
-    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 8,
+    // 60-minute expiry — matches the client-side session window
+    exp: Math.floor(Date.now() / 1000) + 60 * 60,
   });
   const encoded = btoa(payload);
   const sig = signToken(encoded, adminKey);

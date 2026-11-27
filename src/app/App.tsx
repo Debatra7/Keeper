@@ -1,108 +1,131 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
-import { CalendarDays, Clock3, Home, Plus, Settings, X } from 'lucide-react';
+import {
+  BringToFront,
+  CalendarDays,
+  ClipboardPaste,
+  Clock3,
+  Cloud,
+  Copy,
+  ExternalLink,
+  Folder,
+  FolderPlus,
+  Home,
+  Image,
+  Keyboard,
+  Link2,
+  Lock,
+  MousePointerClick,
+  Pencil,
+  PauseCircle,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Scissors,
+  Search,
+  Settings,
+  TextSelect,
+  Trash2,
+  Unlock,
+  X,
+} from 'lucide-react';
 import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
-  closestCenter,
   pointerWithin,
+  useDndContext,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import type { DragEndEvent, Modifier } from '@dnd-kit/core';
+import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { CollectionGrid, SiteDragPreview } from '../features/collections/CollectionGrid';
-import { createId, domainOf, readCollections } from '../features/collections/model';
-import { GlobalSearch } from '../components/GlobalSearch';
-import type { Collection, Site } from '../components/types';
-import { SettingsPanel } from '../features/settings/SettingsPanel';
-import type { DataBackup, UserProfile } from '../features/settings/SettingsPanel';
+import { CollectionGrid, SiteDragPreview } from '../features/collections/components/CollectionGrid';
+import { Topbar } from '../shared/components/Topbar';
+import type { Collection, Site } from '../shared/components/types';
+import { GlobalSearch } from '../shared/components/GlobalSearch';
+import { SettingsPanel } from '../features/settings/components/SettingsPanel';
+import { useKeyboardShortcuts } from '../shared/hooks/useKeyboardShortcuts';
+import { useFocusTrap } from '../shared/hooks/useFocusTrap';
+import { useGsapEnter, useGsapOverlay } from '../shared/hooks/useGsap';
+import { KeyboardHelp } from '../shared/components/KeyboardHelp';
+import { DashboardWidgets } from '../features/widgets/components/DashboardWidgets';
+import type { DashboardWidget } from '../features/widgets/types';
+import { AuthScreen } from '../features/auth/components/AuthScreen';
+import { ResetPasswordScreen } from '../features/auth/components/ResetPasswordScreen';
+import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
+import { WorkspaceProvider, useWorkspace } from '../features/workspace/WorkspaceProvider';
+import { ToastProvider, useToast } from '../shared/components/Toast';
+import { ConfirmProvider, useConfirm } from '../shared/components/ConfirmDialog';
+import { MergeDialog } from '../features/merge/components/MergeDialog';
+import { OnboardingModal } from '../shared/components/OnboardingModal';
+import { AdminPage } from '../features/admin/components/AdminPage';
+import { applySiteConfigToDocument, useSiteConfig } from '../features/admin/service';
 import {
-  defaultPreferences,
-  readPreferences,
-  getAllowedFonts,
-} from '../features/settings/preferences';
-import type { Preferences } from '../features/settings/preferences';
-import { AdminPage } from '../admin/AdminPage';
+  ContextMenuProvider,
+  useContextMenu,
+  type ContextMenuEntry,
+} from '../shared/components/AppContextMenu';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../infrastructure/local-store/db';
 import {
-  readLocalSiteConfig,
-  saveLocalSiteConfig,
-  fetchRemoteSiteConfig,
-  applySiteConfigToDocument,
-  hasPendingRemoteSiteConfigSync,
-} from '../admin/siteConfig';
+  saveCollection as saveCollectionDB,
+  saveBookmark,
+  deleteCollection as deleteCollectionDB,
+  deleteBookmark as deleteBookmarkDB,
+  saveWidget,
+  deleteWidget,
+  addToCollection,
+  removeFromCollection,
+  reorderCollections,
+  reorderCollectionBookmarks,
+} from '../infrastructure/local-store/writes';
+import { useSyncEngine } from '../infrastructure/sync-engine/hook';
 import {
-  readShortcutBindings,
-  saveShortcutBindings,
-  useKeyboardShortcuts,
-} from '../hooks/useKeyboardShortcuts';
-import { KeyboardHelp } from '../features/shortcuts/KeyboardHelp';
-import { gsap } from 'gsap';
-import { DashboardWidgets, readWidgets } from '../features/dashboard/DashboardWidgets';
-import type { DashboardWidget } from '../features/dashboard/DashboardWidgets';
-import { getAlignmentTargets, snapToAlignment } from '../features/dashboard/alignment';
-import type { AlignmentGuide } from '../features/dashboard/alignment';
-import { AuthScreen } from '../features/auth/AuthScreen';
-import {
-  clearRemoteKeeperData,
-  readRemoteUserSettings,
-  supabase,
-  writeRemoteUserSettings,
-} from '../lib/supabase';
-import { isBackup, normalizeDocument } from '../lib/validation';
-import { syncEngine, clearOutbox, resetSyncMetadata } from '../lib/sync';
-import { CollectionModal } from '../features/collections/CollectionModal';
-import { SiteModal } from '../features/collections/SiteModal';
-import { ConfirmDeleteModal } from '../features/collections/ConfirmDeleteModal';
-import { OnboardingModal } from '../components/OnboardingModal';
-import { Topbar } from '../components/Topbar';
-import { ToastStack } from '../components/ToastStack';
-import type { Toast } from '../components/ToastStack';
-import { AppContextMenu } from '../components/AppContextMenu';
-import type { MenuState } from '../components/AppContextMenu';
+  syncNow,
+  setSyncEnabled,
+  setAutomatedSyncEnabled,
+} from '../infrastructure/sync-engine/engine';
+import { AUTOMATED_SYNC_KEY, DEVICE_ID_KEY, SYNC_ENABLED_KEY } from '../shared/constants/config';
+import { CollectionModal } from '../features/collections/components/CollectionModal';
+import { SiteModal } from '../features/collections/components/SiteModal';
+import type { WidgetRect } from '../features/widgets/components/DashboardWidgets';
+import { kvGet } from '../infrastructure/local-store/db';
+import { ensureHttpUrl, isHttpUrl } from '../shared/utilities/core';
 
-const defaultDisplayName = 'user';
-const readLocalUserSettings = (): Record<string, unknown> => {
-  try {
-    const saved = JSON.parse(localStorage.getItem('keeper-user-settings') || '{}');
-    return {
-      ...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}),
-      shortcuts: JSON.parse(localStorage.getItem('keeper-shortcuts') || 'null') ?? undefined,
-      cloudBackupEnabled: localStorage.getItem('keeper_cloud_backup_enabled') !== 'false',
-      automatedSyncEnabled: localStorage.getItem('keeper_automated_sync_enabled') !== 'false',
-      onboardingDismissed: localStorage.getItem('keeper-welcome-seen') === 'true',
-    };
-  } catch {
-    return {};
-  }
-};
-const displayNameFromEmail = (email?: string) => {
-  const local = email
-    ?.split('@')[0]
-    ?.replace(/[._+-]+/g, ' ')
-    .trim();
-  return local ? local.replace(/\b\p{L}/gu, (letter) => letter.toUpperCase()) : defaultDisplayName;
-};
+const DEFAULT_ACCENT = '#a8b5ff';
+
+const menuItem = (
+  id: string,
+  label: string,
+  onSelect: () => void,
+  options?: Partial<Extract<ContextMenuEntry, { type: 'item' }>>
+): ContextMenuEntry => ({ type: 'item', id, label, onSelect, ...options });
+const menuDivider: ContextMenuEntry = { type: 'divider' };
+const menuLabel = (label: string): ContextMenuEntry => ({ type: 'label', label });
+
+// Re-measures dnd-kit droppable rects after the collection strip slides to a
+// new page, so drop targets on the freshly revealed page are accurate.
+function CollectionStripMeasure({ page }: { page: number }) {
+  const { measureDroppableContainers } = useDndContext();
+  const previous = useRef(page);
+  useEffect(() => {
+    if (previous.current === page) return;
+    previous.current = page;
+    const raf = requestAnimationFrame(() => measureDroppableContainers([]));
+    return () => cancelAnimationFrame(raf);
+  }, [page, measureDroppableContainers]);
+  return null;
+}
 
 function App() {
-  const [session, setSession] = useState<import('@supabase/supabase-js').Session | null>(null);
-  const userSettingsRef = useRef(readLocalUserSettings());
-  const [collections, setCollections] = useState<Collection[]>(readCollections);
+  const { mode, user } = useAuth();
+  useWorkspace();
+
+  // UI State
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [collectionPageIndex, setCollectionPageIndex] = useState(0);
-  const [checkpoints, setCheckpoints] = useState<DataBackup[]>(() => {
-    try {
-      const value: unknown = JSON.parse(localStorage.getItem('keeper-checkpoints') || '[]');
-      return Array.isArray(value) ? value.filter(isBackup).slice(0, 5) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [syncState, setSyncState] = useState<
-    'local' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
-  >('local');
-  const checkpointSnapshot = useRef(checkpoints);
   const [active, setActive] = useState<string | null>(null);
   const [modal, setModal] = useState<'collection' | 'site' | 'settings' | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
@@ -113,1097 +136,1264 @@ function App() {
     }
   });
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [editing, setEditing] = useState<Site | null>(null);
   const [search, setSearch] = useState('');
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
-  const [menu, setMenu] = useState<MenuState>(null);
   const [queryOpen, setQueryOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUrl, setNewUrl] = useState('');
   const [newCollection, setNewCollection] = useState('');
-  const [newCollectionColor, setNewCollectionColor] = useState(defaultPreferences.accent);
+  const [newCollectionColor, setNewCollectionColor] = useState(DEFAULT_ACCENT);
   const [editingCollection, setEditingCollection] = useState<Collection | null>(null);
-  const [preferences, setPreferences] = useState<Preferences>(readPreferences);
-  const [appearancePreview, setAppearancePreview] = useState<Preferences | null>(null);
-  const displayedPreferences = appearancePreview ?? preferences;
-  const [profile, setProfile] = useState<UserProfile>(() => {
-    try {
-      const value: unknown = JSON.parse(localStorage.getItem('keeper-profile') || '{}');
-      return value &&
-        typeof value === 'object' &&
-        typeof (value as UserProfile).name === 'string' &&
-        (value as UserProfile).name.length <= 200
-        ? {
-            ...(value as UserProfile),
-            name: (value as UserProfile).name,
-            email: (value as UserProfile).email ?? '',
-          }
-        : { name: defaultDisplayName, email: '' };
-    } catch {
-      return { name: defaultDisplayName, email: '' };
-    }
-  });
-  const [backgroundImageUrl, setBackgroundImageUrl] = useState<string>();
+  const [helpOpen, setHelpOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<
     'appearance' | 'collections' | 'profile' | 'data'
   >('appearance');
-  const [settingsCollectionId, setSettingsCollectionId] = useState<string | undefined>();
-  const [adminRouteOpen, setAdminRouteOpen] = useState(() => {
-    return (
-      window.location.pathname.startsWith('/admin') ||
-      window.location.hash.startsWith('#/admin') ||
-      new URLSearchParams(window.location.search).get('view') === 'admin'
-    );
-  });
-  const [draggedSite, setDraggedSite] = useState<Site | null>(null);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [confirmDelete, setConfirmDelete] = useState<Collection | null>(null);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [searchPosition, setSearchPosition] = useState<{
-    x: number;
-    y: number;
-  }>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('keeper-search-position') || '{"x":0,"y":0}');
-    } catch {
-      return { x: 0, y: 0 };
-    }
-  });
-  const appRef = useRef<HTMLElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!supabase) return;
-    let active = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) setSession(data.session);
-    });
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession);
-      if (event === 'SIGNED_IN' && nextSession?.user.email)
-        setProfile((current) =>
-          current.name.trim().toLowerCase() === defaultDisplayName
-            ? { ...current, name: displayNameFromEmail(nextSession.user.email) }
-            : current
-        );
-      if (event === 'PASSWORD_RECOVERY') {
-        setPasswordRecovery(true);
-        setAuthModalOpen(true);
-      }
-    });
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, []);
+  // Dialog refs for focus trapping
+  const modalDialogRef = useRef<HTMLDivElement>(null);
+  const authDialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(modalDialogRef, modal !== null);
+  useFocusTrap(authDialogRef, authModalOpen);
 
-  // Developer site config initialization and real-time document title / favicon setup
-  const [, setSiteConfigVersion] = useState(0);
-  useEffect(() => {
-    const local = readLocalSiteConfig();
-    applySiteConfigToDocument(local);
-    if (!hasPendingRemoteSiteConfigSync()) {
-      void fetchRemoteSiteConfig().then((remote) => {
-        if (remote && !hasPendingRemoteSiteConfigSync()) {
-          saveLocalSiteConfig(remote);
-          applySiteConfigToDocument(remote);
-        }
-      });
-    }
+  // GSAP enter animations: modals, auth dialog, and main view swaps
+  const modalAnimRef = useGsapOverlay<HTMLDivElement>(modal !== null);
+  const authAnimRef = useGsapOverlay<HTMLDivElement>(authModalOpen);
+  const viewRef = useRef<HTMLElement | null>(null);
+  useGsapEnter(viewRef, [active], { y: 10, duration: 0.3 });
 
-    const onConfigUpdate = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      if (detail) {
-        applySiteConfigToDocument(detail);
-      }
-      setSiteConfigVersion((v) => v + 1);
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === 'keeper_developer_site_config') {
-        applySiteConfigToDocument(readLocalSiteConfig());
-        setSiteConfigVersion((v) => v + 1);
-      }
-    };
-    window.addEventListener('keeper:site-config-updated', onConfigUpdate);
-    window.addEventListener('storage', onStorage);
-
-    const onPopState = () => {
-      setAdminRouteOpen(
-        window.location.pathname.startsWith('/admin') ||
-          window.location.hash.startsWith('#/admin') ||
-          new URLSearchParams(window.location.search).get('view') === 'admin'
-      );
-    };
-    window.addEventListener('popstate', onPopState);
-
-    return () => {
-      window.removeEventListener('keeper:site-config-updated', onConfigUpdate);
-      window.removeEventListener('storage', onStorage);
-      window.removeEventListener('popstate', onPopState);
-    };
-  }, []);
-
-  const persistUserSettings = useCallback(
-    (patch: Record<string, unknown>) => {
-      const next = { ...userSettingsRef.current, ...patch };
-      userSettingsRef.current = next;
-      try {
-        localStorage.setItem('keeper-user-settings', JSON.stringify(next));
-      } catch {
-        /* Keep user settings in memory when storage is unavailable. */
-      }
-      if (session?.user.id)
-        void writeRemoteUserSettings(patch).catch((error) =>
-          console.error('Could not save user settings:', error)
-        );
-    },
-    [session?.user.id]
-  );
-
-  useEffect(() => {
-    const onSettingsChange = (event: Event) => {
-      const patch = (event as CustomEvent<Record<string, unknown>>).detail;
-      if (patch && typeof patch === 'object') persistUserSettings(patch);
-    };
-    const onShortcutsChange = () => persistUserSettings({ shortcuts: readShortcutBindings() });
-    window.addEventListener('keeper:user-settings-change', onSettingsChange);
-    window.addEventListener('keeper:shortcuts-change', onShortcutsChange);
-    return () => {
-      window.removeEventListener('keeper:user-settings-change', onSettingsChange);
-      window.removeEventListener('keeper:shortcuts-change', onShortcutsChange);
-    };
-  }, [persistUserSettings]);
-
-  useEffect(() => {
-    if (!session?.user.id) return;
-    let active = true;
-    void readRemoteUserSettings()
-      .then((remote) => {
-        if (!active || !remote) return;
-        const merged = { ...readLocalUserSettings(), ...remote };
-        userSettingsRef.current = merged;
-        try {
-          localStorage.setItem('keeper-user-settings', JSON.stringify(merged));
-        } catch {
-          /* Keep user settings in memory when storage is unavailable. */
-        }
-        if (remote.shortcuts && typeof remote.shortcuts === 'object')
-          saveShortcutBindings(remote.shortcuts as ReturnType<typeof readShortcutBindings>);
-        if (typeof remote.cloudBackupEnabled === 'boolean')
-          syncEngine.setCloudBackupEnabled(remote.cloudBackupEnabled);
-        if (typeof remote.automatedSyncEnabled === 'boolean')
-          syncEngine.setAutomatedSyncEnabled(remote.automatedSyncEnabled);
-        if (typeof merged.onboardingDismissed === 'boolean') {
-          setOnboardingOpen(!merged.onboardingDismissed);
-          try {
-            localStorage.setItem('keeper-welcome-seen', String(merged.onboardingDismissed));
-          } catch {
-            /* Keep onboarding state in memory. */
-          }
-        }
-        void writeRemoteUserSettings(merged).catch((error) =>
-          console.error('Could not initialize user settings:', error)
-        );
-      })
-      .catch((error) => console.error('Could not load user settings:', error));
-    return () => {
-      active = false;
-    };
-  }, [session?.user.id]);
-
-  const [searchDragging, setSearchDragging] = useState(false);
-  const [widgets, setWidgets] = useState<DashboardWidget[]>(readWidgets);
+  // Widget state
+  const [widgets, setWidgets] = useState<DashboardWidget[]>([]);
   const [widgetPickerOpen, setWidgetPickerOpen] = useState(false);
-  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
-  const pendingGuides = useRef<AlignmentGuide[]>([]);
-  const guideFrame = useRef<number | null>(null);
-  const searchDrag = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null>(null);
-  const searchPositionRef = useRef(searchPosition);
-
-  const publishGuides = useCallback((guides: AlignmentGuide[]) => {
-    pendingGuides.current = guides;
-    if (guideFrame.current === null)
-      guideFrame.current = requestAnimationFrame(() => {
-        setAlignmentGuides(pendingGuides.current);
-        guideFrame.current = null;
-      });
-  }, []);
-
-  const clearGuides = useCallback(() => {
-    pendingGuides.current = [];
-    if (guideFrame.current !== null) cancelAnimationFrame(guideFrame.current);
-    guideFrame.current = null;
-    setAlignmentGuides([]);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (guideFrame.current !== null) cancelAnimationFrame(guideFrame.current);
-    },
-    []
+  const [searchPosition, setSearchPosition] = useState({ x: 0, y: 0 });
+  const [searchDragging, setSearchDragging] = useState(false);
+  const [draggedSite, setDraggedSite] = useState<Site | null>(null);
+  const [draggedCollection, setDraggedCollection] = useState<Collection | null>(null);
+  const [dragGhostSize, setDragGhostSize] = useState<{ width: number; height: number } | null>(
+    null
   );
 
-  const widgetDragModifier = useMemo<Modifier>(
-    () =>
-      ({ active, activeNodeRect, transform }) => {
-        if (!active || active.data.current?.type !== 'widget' || !activeNodeRect) return transform;
-        const minX = -activeNodeRect.left,
-          maxX = window.innerWidth - activeNodeRect.right;
-        const minY = 76 - activeNodeRect.top,
-          maxY = window.innerHeight - 90 - activeNodeRect.bottom;
-        const clamp = (value: number, min: number, max: number) =>
-          Math.max(min, Math.min(max, value));
-        const x = clamp(transform.x, minX, maxX),
-          y = clamp(transform.y, minY, maxY);
-        const snap = snapToAlignment(
-          {
-            left: activeNodeRect.left + x,
-            top: activeNodeRect.top + y,
-            width: activeNodeRect.width,
-            height: activeNodeRect.height,
-          },
-          getAlignmentTargets(),
-          { width: window.innerWidth, height: window.innerHeight }
-        );
-        const snappedX = clamp(x + snap.x, minX, maxX),
-          snappedY = clamp(y + snap.y, minY, maxY);
-        publishGuides(
-          snap.guides.filter((guide) =>
-            guide.axis === 'x'
-              ? Math.abs(snappedX - x - snap.x) < 0.1
-              : Math.abs(snappedY - y - snap.y) < 0.1
-          )
-        );
-        return { ...transform, x: snappedX, y: snappedY };
-      },
-    [publishGuides]
-  );
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
-
-  const current = collections.find((c) => c.id === active) ?? null;
-  const collectionPageCount = Math.max(1, Math.ceil((collections.length + 1) / 6));
-  const collectionPage = Math.min(collectionPageIndex, collectionPageCount - 1);
-  const visibleCollections = collections.slice(collectionPage * 6, collectionPage * 6 + 6);
-  const showAddCollection = collectionPage === Math.floor(collections.length / 6);
-
-  useLayoutEffect(() => {
-    setCollectionPageIndex((index) => Math.min(index, collectionPageCount - 1));
-  }, [collectionPageCount]);
-
-  const allSites = useMemo(
-    () => collections.flatMap((c) => c.sites.map((site) => ({ ...site, collection: c.name }))),
-    [collections]
-  );
-
+  // Global site config (admin-managed defaults: title, favicon, fonts, palette)
+  const siteConfig = useSiteConfig();
   useEffect(() => {
-    try {
-      localStorage.setItem('keeper-data', JSON.stringify(collections));
-    } catch {
-      /* Keep edits in memory if storage is full. */
-    }
-  }, [collections]);
+    applySiteConfigToDocument(siteConfig);
+  }, [siteConfig]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('keeper-profile', JSON.stringify(profile));
-    } catch {
-      /* Keep profile changes in memory if storage is unavailable. */
-    }
-  }, [profile]);
+  // Live sync engine state for the topbar badge
+  const engine = useSyncEngine();
+  const syncEnabledFlag = useLiveQuery(() => kvGet<boolean>(SYNC_ENABLED_KEY), []);
+  const automatedSyncFlag = useLiveQuery(() => kvGet<boolean>(AUTOMATED_SYNC_KEY), []);
+  const deviceId = useLiveQuery(() => kvGet<string>(DEVICE_ID_KEY), []);
 
-  useEffect(() => {
-    checkpointSnapshot.current = checkpoints;
-    try {
-      localStorage.setItem('keeper-checkpoints', JSON.stringify(checkpoints));
-    } catch {
-      /* Keep checkpoints in memory if storage is unavailable. */
-    }
-  }, [checkpoints]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('keeper-widgets', JSON.stringify(widgets));
-    } catch {
-      /* Keep widgets in memory if storage is unavailable. */
-    }
-  }, [widgets]);
-
-  const documentSnapshot = useCallback(
-    () => ({
-      collections,
-      preferences,
-      profile,
-      widgets,
-      checkpoints,
-      searchPosition,
-      wallpaperUrls: preferences.wallpaperUrls,
-    }),
-    [collections, preferences, profile, widgets, checkpoints, searchPosition]
-  );
-
-  useEffect(() => {
-    let active = true;
-    const path = displayedPreferences.imagePath;
-    const refresh = async () => {
-      if (!session?.user.id || !supabase || !path) {
-        setBackgroundImageUrl(undefined);
-        return;
-      }
-      const { data, error } = await supabase.storage
-        .from('background-images')
-        .createSignedUrl(path, 3600);
-      if (active) setBackgroundImageUrl(error ? undefined : data?.signedUrl);
-    };
-    void refresh();
-    if (!path || !session?.user.id)
-      return () => {
-        active = false;
-      };
-    const timer = window.setInterval(
-      () => {
-        void refresh();
-      },
-      50 * 60 * 1000
-    );
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [session?.user.id, displayedPreferences.imagePath]);
-
-  useEffect(() => {
-    if (!session?.user.id) {
-      setSyncState('local');
-      syncEngine.setSession(null, documentSnapshot);
-      return;
-    }
-    syncEngine.setSession(session, documentSnapshot, (remoteDoc) => {
-      setCollections((current) => (remoteDoc.collections.length ? remoteDoc.collections : current));
-      setPreferences(remoteDoc.preferences);
-      setProfile((current) => {
-        const remoteProfile = remoteDoc.profile ?? {
-          name: defaultDisplayName,
-          email: '',
-        };
-        return current.name.trim().toLowerCase() === defaultDisplayName &&
-          remoteProfile.name.trim().toLowerCase() === defaultDisplayName
-          ? { ...remoteProfile, name: displayNameFromEmail(session.user.email) }
-          : remoteProfile;
-      });
-      setWidgets(remoteDoc.widgets);
-      setSearchPosition(remoteDoc.searchPosition);
-      searchPositionRef.current = remoteDoc.searchPosition;
-      setCheckpoints(remoteDoc.checkpoints);
-    });
-    const unsubscribe = syncEngine.subscribe((state) => {
-      setSyncState(state.status);
-    });
-    return () => {
-      unsubscribe();
-    };
-  }, [session, documentSnapshot]);
-
-  useLayoutEffect(() => {
-    const root = appRef.current;
-    const scene = root?.querySelector<HTMLElement>('.dashboard-home, .collection-page');
-    if (!scene || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const context = gsap.context(() => {
-      gsap.fromTo(
-        scene,
-        { autoAlpha: 0, y: 8 },
-        {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.28,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity,visibility',
-        }
-      );
-      const cards = scene.querySelectorAll('.site-card, .dashboard-widget');
-      if (cards.length)
-        gsap.fromTo(
-          cards,
-          { autoAlpha: 0 },
-          {
-            autoAlpha: 1,
-            duration: 0.2,
-            stagger: 0.025,
-            delay: 0.04,
-            ease: 'power1.out',
-            clearProps: 'opacity,visibility',
-          }
-        );
-      const searchBar = scene.querySelector('.search-wrap');
-      if (searchBar)
-        gsap.fromTo(
-          searchBar,
-          { autoAlpha: 0 },
-          {
-            autoAlpha: 1,
-            duration: 0.24,
-            delay: 0.06,
-            ease: 'power1.out',
-            clearProps: 'opacity,visibility',
-          }
-        );
-    }, scene);
-    return () => context.revert();
-  }, [current?.id, current?.sites.length, widgets.length]);
-
-  useLayoutEffect(() => {
-    if (
-      (!modal && !confirmDelete && !helpOpen) ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return;
-    const overlays = appRef.current?.querySelectorAll<HTMLElement>('.overlay');
-    const overlay = overlays?.[overlays.length - 1];
-    const dialog = overlay?.querySelector<HTMLElement>('.modal, .confirm-dialog');
-    if (!overlay || !dialog) return;
-    const context = gsap.context(() => {
-      gsap.fromTo(overlay, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.16, ease: 'power1.out' });
-      gsap.fromTo(
-        dialog,
-        { autoAlpha: 0, y: 10, scale: 0.985 },
-        {
-          autoAlpha: 1,
-          y: 0,
-          scale: 1,
-          duration: 0.22,
-          delay: 0.02,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity,visibility',
-        }
-      );
-    }, overlay);
-    return () => context.revert();
-  }, [modal, confirmDelete, helpOpen]);
-
-  useLayoutEffect(() => {
-    if (!widgetPickerOpen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const picker = appRef.current?.querySelector<HTMLElement>('.widget-picker');
-    if (picker)
-      gsap.fromTo(
-        picker,
-        { autoAlpha: 0, y: 7, scale: 0.98 },
-        {
-          autoAlpha: 1,
-          y: 0,
-          scale: 1,
-          duration: 0.18,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity,visibility',
-        }
-      );
-  }, [widgetPickerOpen]);
-
-  const latestToastId = toasts.length > 0 ? toasts[toasts.length - 1]?.id : undefined;
-  useLayoutEffect(() => {
-    const toast = appRef.current?.querySelector<HTMLElement>('.toast:last-child');
-    if (!toast || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    gsap.fromTo(
-      toast,
-      { autoAlpha: 0, x: -8 },
-      {
-        autoAlpha: 1,
-        x: 0,
-        duration: 0.18,
-        ease: 'power1.out',
-        clearProps: 'transform,opacity,visibility',
-      }
-    );
-  }, [latestToastId]);
-
-  useEffect(() => {
-    searchPositionRef.current = searchPosition;
-  }, [searchPosition]);
-
-  useLayoutEffect(() => {
-    const element = menuRef.current;
-    if (!menu || !element) return;
-    const bounds = element.getBoundingClientRect();
-    element.style.left = `${Math.max(8, Math.min(menu.x, window.innerWidth - bounds.width - 8))}px`;
-    element.style.top = `${Math.max(8, Math.min(menu.y, window.innerHeight - bounds.height - 8))}px`;
-  }, [menu]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty('--accent', displayedPreferences.accent);
-    root.style.setProperty(
-      '--accent-soft',
-      `color-mix(in srgb, ${displayedPreferences.accent} 18%, transparent)`
-    );
-    root.style.setProperty(
-      '--ui-font',
-      `'${getAllowedFonts().includes(displayedPreferences.font) ? displayedPreferences.font : 'Roboto'}', sans-serif`
-    );
-    root.style.setProperty('--ui-font-size', `${displayedPreferences.size}px`);
-    const fontScale = displayedPreferences.size / 16;
-    root.style.setProperty('--font-scale', String(fontScale));
-    for (const [token, base] of [
-      ['--text-xs', 12],
-      ['--text-sm', 14],
-      ['--text-md', 16],
-      ['--text-lg', 20],
-      ['--text-xl', 28],
-    ] as const)
-      root.style.setProperty(token, `${base * fontScale}px`);
-    const validImage = displayedPreferences.imagePath
-      ? (backgroundImageUrl ?? '')
-      : displayedPreferences.image || '';
-    const background =
-      displayedPreferences.background === 'gradient'
-        ? `linear-gradient(135deg, ${displayedPreferences.color1}, ${displayedPreferences.color2})`
-        : displayedPreferences.background === 'image' && validImage
-          ? `linear-gradient(rgba(8,9,11,.4), rgba(8,9,11,.52)), url("${validImage}")`
-          : `linear-gradient(${displayedPreferences.color1}, ${displayedPreferences.color1})`;
-    root.style.setProperty('--canvas-background', background);
-    try {
-      localStorage.setItem('keeper-preferences', JSON.stringify(preferences));
-    } catch {
-      /* Keep the current appearance for this session if storage is full. */
-    }
-  }, [preferences, displayedPreferences, backgroundImageUrl]);
-
-  useEffect(() => {
-    const close = () => {
-      setMenu(null);
-      setWidgetPickerOpen(false);
-    };
-    window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
-  }, []);
-
-  useEffect(() => {
-    const timer = window.setInterval(
-      () => setToasts((items) => items.filter((toast) => toast.id > Date.now() - 4000)),
-      500
-    );
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setQueryOpen(false);
-        setModal(null);
-        setMenu(null);
-        setConfirmDelete(null);
-        setHelpOpen(false);
-        setWidgetPickerOpen(false);
-      }
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, []);
-
-  // Keyboard shortcut handler
-  const handleShortcut = useCallback<Parameters<typeof useKeyboardShortcuts>[0]['onShortcut']>(
-    ({ action }) => {
-      if (action === 'search') {
-        setQueryOpen(true);
-        setSearchFocusRequest((request) => request + 1);
-      }
-      if (action === 'add-site') {
-        openSiteModal();
-      }
-      if (action === 'dashboard') {
-        setActive(null);
-      }
-      if (action === 'settings') {
-        setModal('settings');
-      }
-      if (action === 'help') {
-        setHelpOpen((v) => !v);
-      }
-    },
-    []
-  );
-
-  useKeyboardShortcuts({
-    hasActiveCollection: !!current,
-    onShortcut: handleShortcut,
-  });
-
-  const openCollectionModal = (collection?: Collection) => {
-    setEditingCollection(collection ?? null);
-    setNewCollection(collection?.name ?? '');
-    setNewCollectionColor(collection ? collection.color : preferences.accent);
-    setModal('collection');
-    setMenu(null);
+  const syncBadgeState = {
+    status: (engine.status === 'syncing'
+      ? 'syncing'
+      : !engine.online || engine.status === 'offline'
+        ? 'offline'
+        : engine.status === 'error'
+          ? 'error'
+          : engine.status === 'disabled' || syncEnabledFlag === false
+            ? 'paused'
+            : 'synced') as 'local' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error',
+    cloudBackupEnabled: syncEnabledFlag ?? true,
+    automatedSyncEnabled: automatedSyncFlag ?? true,
+    pendingCount: engine.pending,
+    isOnline: engine.online,
+    lastSyncedAt: engine.lastSyncAt,
+    deviceId: deviceId ?? '',
+    errorDetails: engine.lastError ? { message: engine.lastError } : undefined,
   };
 
-  const startSearchDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('input,button,kbd')) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    searchDrag.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      ...searchPositionRef.current,
-      left: rect.left - searchPositionRef.current.x,
-      top: rect.top - searchPositionRef.current.y,
-      width: rect.width,
-      height: rect.height,
+  // Keyboard shortcuts
+  const hasActiveCollection = active !== null;
+  useKeyboardShortcuts({
+    hasActiveCollection,
+    onShortcut: useCallback(
+      ({ action }) => {
+        switch (action) {
+          case 'search':
+            setSearchFocusRequest((v) => v + 1);
+            break;
+          case 'dashboard':
+            setActive(null);
+            break;
+          case 'add-site':
+            if (hasActiveCollection) openSiteModal();
+            break;
+          case 'settings':
+            setSettingsSection('appearance');
+            setModal('settings');
+            break;
+          case 'help':
+            setHelpOpen(true);
+            break;
+        }
+      },
+      [hasActiveCollection]
+    ),
+  });
+
+  // Sensors for drag and drop
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  // Load collections from Dexie (exclude tombstoned rows)
+  const collectionsData = useLiveQuery(
+    () => db.collections.toArray().then((rows) => rows.filter((r) => !r.deletedAt)),
+    []
+  );
+  const bookmarksData = useLiveQuery(
+    () => db.bookmarks.toArray().then((rows) => rows.filter((r) => !r.deletedAt)),
+    []
+  );
+  const membershipsData = useLiveQuery(
+    () => db.memberships.toArray().then((rows) => rows.filter((r) => !r.deletedAt)),
+    []
+  );
+
+  useEffect(() => {
+    if (!collectionsData || !bookmarksData || !membershipsData) return;
+    const collectionsWithSites: Collection[] = [...collectionsData]
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+      .map((col) => ({
+        id: col.id,
+        name: col.name,
+        color: col.color || DEFAULT_ACCENT,
+        font: col.cardFontFamily,
+        nameFont: col.nameFontFamily,
+        titleFontSize: col.titleFontSize,
+        cardFont: col.cardFontFamily,
+        cardFontSize: col.cardFontSize,
+        sites: membershipsData
+          .filter((m) => m.collectionId === col.id)
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+          .map((m) => {
+            const b = bookmarksData.find((bk) => bk.id === m.bookmarkId);
+            return b ? { id: b.id, name: b.name, url: b.url } : null;
+          })
+          .filter((s): s is Site => s !== null),
+      }));
+    setCollections(collectionsWithSites);
+  }, [collectionsData, bookmarksData, membershipsData]);
+
+  // Load widgets from Dexie
+  const widgetsData = useLiveQuery(() => db.widgets.toArray(), []);
+  useEffect(() => {
+    if (!widgetsData) return;
+    setWidgets(
+      widgetsData
+        .filter((w) => !w.deletedAt)
+        .map((w) => ({
+          id: w.id,
+          type: w.widgetType as 'clock' | 'calendar',
+          x: w.x,
+          y: w.y,
+          w: w.width,
+          h: w.height,
+          locked: w.isLocked,
+          sortOrder: w.sortOrder,
+          config: w.config || {},
+        })) as DashboardWidget[]
+    );
+  }, [widgetsData]);
+
+  const toast = useToast();
+  const confirm = useConfirm();
+  const { open: openContextMenu } = useContextMenu();
+
+  // Toast notification
+  const notify = useCallback(
+    (message: string, tone: 'success' | 'warning' | 'error' = 'success') => {
+      toast(tone, message);
+    },
+    [toast]
+  );
+
+  // Escape closes the topmost open layer (modals, panels, menus, pickers)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (modal) setModal(null);
+      else if (authModalOpen) setAuthModalOpen(false);
+      else if (helpOpen) setHelpOpen(false);
+      else if (widgetPickerOpen) setWidgetPickerOpen(false);
+      else if (queryOpen) setQueryOpen(false);
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modal, authModalOpen, helpOpen, widgetPickerOpen, queryOpen]);
+
+  // Collection pagination — the "New" tab counts as a slot and lives at the
+  // end of the strip, so it slides to the next page when a page is full.
+  const COLLECTIONS_PER_PAGE = 7;
+  const showAddCollection = collections.length < 18;
+  const pagedItemCount = collections.length + (showAddCollection ? 1 : 0);
+  const collectionPageCount = Math.max(1, Math.ceil(pagedItemCount / COLLECTIONS_PER_PAGE));
+
+  // Keep the page index in range when collections are deleted
+  useEffect(() => {
+    if (collectionPageCount === 0) {
+      if (collectionPageIndex !== 0) setCollectionPageIndex(0);
+    } else if (collectionPageIndex >= collectionPageCount) {
+      setCollectionPageIndex(collectionPageCount - 1);
+    }
+  }, [collectionPageCount, collectionPageIndex]);
+
+  const current = collections.find((c) => c.id === active);
+  const allSites = collections.flatMap((c) => c.sites.map((s) => ({ ...s, collection: c.name })));
+
+  // Search drag handling
+  const startSearchDrag = (_e: ReactPointerEvent<HTMLDivElement>) => {
     setSearchDragging(true);
   };
-
-  const moveSearch = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = searchDrag.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-    const minX = -drag.left,
-      maxX = window.innerWidth - drag.left - drag.width;
-    const minY = 76 - drag.top,
-      maxY = window.innerHeight - 90 - drag.top - drag.height;
-    const x = clamp(drag.x + event.clientX - drag.startX, minX, maxX);
-    const y = clamp(drag.y + event.clientY - drag.startY, minY, maxY);
-    const snap = snapToAlignment(
-      {
-        left: drag.left + x,
-        top: drag.top + y,
-        width: drag.width,
-        height: drag.height,
-      },
-      getAlignmentTargets(),
-      { width: window.innerWidth, height: window.innerHeight }
-    );
-    const snappedX = clamp(x + snap.x, minX, maxX),
-      snappedY = clamp(y + snap.y, minY, maxY);
-    publishGuides(
-      snap.guides.filter((guide) =>
-        guide.axis === 'x'
-          ? Math.abs(snappedX - x - snap.x) < 0.1
-          : Math.abs(snappedY - y - snap.y) < 0.1
-      )
-    );
-    searchPositionRef.current = { x: snappedX, y: snappedY };
-    setSearchPosition(searchPositionRef.current);
+  const moveSearch = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (searchDragging) {
+      setSearchPosition((prev) => ({ x: prev.x + e.movementX, y: prev.y + e.movementY }));
+    }
   };
-
-  const endSearchDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (searchDrag.current?.pointerId !== event.pointerId) return;
-    searchDrag.current = null;
+  const endSearchDrag = () => {
     setSearchDragging(false);
-    clearGuides();
-    try {
-      localStorage.setItem('keeper-search-position', JSON.stringify(searchPositionRef.current));
-    } catch {
-      /* Keep the position for this session if storage is unavailable. */
-    }
-    setSearchPosition(searchPositionRef.current);
-    void syncEngine.queueMutation(
-      'search_position',
-      'user_search_pos',
-      'update',
-      searchPositionRef.current
-    );
   };
 
-  const saveCollection = () => {
-    const name = newCollection.trim();
-    if (!name) return;
-    if (editingCollection) {
-      setCollections((items) =>
-        items.map((c) =>
-          c.id === editingCollection.id ? { ...c, name, color: newCollectionColor } : c
-        )
-      );
-      void syncEngine.queueMutation('collection', editingCollection.id, 'update', {
-        name,
-        color: newCollectionColor,
-      });
-      notify('Collection updated', 'success');
-    } else {
-      const item: Collection = {
-        id: createId(),
-        name,
-        color: newCollectionColor,
-        sites: [],
-      };
-      setCollections((items) => [...items, item]);
-      setActive(item.id);
-      void syncEngine.queueMutation('collection', item.id, 'insert', item);
-      notify('Collection created', 'success');
-    }
-    setEditingCollection(null);
-    setNewCollection('');
-    setModal(null);
-  };
-
-  const dismissOnboarding = () => {
-    setOnboardingOpen(false);
-    try {
-      localStorage.setItem('keeper-welcome-seen', 'true');
-    } catch {
-      /* Keep the welcome dismissed for this session. */
-    }
-    persistUserSettings({ onboardingDismissed: true });
-  };
-
-  const notify = (message: string, tone: Toast['tone'] = 'success') =>
-    setToasts((items) => [...items, { id: Date.now(), message, tone }]);
-
-  const importBackup = (backup: DataBackup) => {
-    const document = normalizeDocument({
-      collections: backup.collections,
-      preferences: backup.preferences,
-      profile: backup.profile,
-      widgets: backup.widgets ?? [],
-      searchPosition: backup.searchPosition,
-      checkpoints,
-    });
-    if (!document) {
-      notify('That backup contains invalid data', 'error');
-      return;
-    }
-    setCollections(document.collections);
-    setPreferences(document.preferences);
-    setProfile(document.profile);
-    setWidgets(document.widgets);
-    setSearchPosition(document.searchPosition);
-    searchPositionRef.current = document.searchPosition;
-    notify('Backup imported successfully', 'success');
-  };
-
-  const wipeAllKeeperData = async () => {
-    try {
-      let preservedCheckpoints = checkpoints;
-      if (session?.user.id) {
-        if (!supabase) throw new Error('Cloud sync is unavailable');
-        const avatarPath = profile.avatarPath;
-        if (avatarPath) {
-          const { error } = await supabase.storage.from('profile-pictures').remove([avatarPath]);
-          if (error) throw error;
-        }
-        const backgroundPath = preferences.imagePath;
-        if (backgroundPath) {
-          const { error } = await supabase.storage
-            .from('background-images')
-            .remove([backgroundPath]);
-          if (error) throw error;
-        }
-        await clearRemoteKeeperData(session.user.id, preservedCheckpoints);
-      }
-      await clearOutbox();
-      resetSyncMetadata();
-      localStorage.setItem('keeper-checkpoints', JSON.stringify(preservedCheckpoints));
-      for (const key of [
-        'keeper-data',
-        'keeper-preferences',
-        'keeper-profile',
-        'keeper-widgets',
-        'keeper-search-position',
-        'keeper-welcome-seen',
-        'keeper-user-settings',
-      ])
-        localStorage.removeItem(key);
-      window.location.reload();
-    } catch {
-      notify(
-        'Could not complete deletion. Local data was kept; please retry when connected. A cloud image may already have been removed.',
-        'error'
-      );
-    }
-  };
-
-  const addWidget = (type: DashboardWidget['type']) => {
-    const width = type === 'calendar' ? 228 : 180;
-    const height = type === 'calendar' ? 230 : 130;
-    const areaWidth =
-      document.querySelector('.dashboard-widgets')?.clientWidth ?? window.innerWidth * 0.898;
-    const columns = Math.max(1, Math.floor(areaWidth / 250));
-    const index = widgets.length;
-    const newWidget: DashboardWidget = {
-      id: createId(),
-      type,
-      width,
-      height,
-      x: (index % columns) * 250,
-      y: Math.floor(index / columns) * 245,
-    };
-    setWidgets((items) => [...items, newWidget]);
-    void syncEngine.queueMutation('widget', newWidget.id, 'insert', newWidget);
-    setWidgetPickerOpen(false);
-    notify(`${type === 'clock' ? 'Clock' : 'Calendar'} widget added`, 'success');
-  };
-
-  const deleteCollection = (collection: Collection) => {
-    setCollections((items) => items.filter((c) => c.id !== collection.id));
-    if (active === collection.id) setActive(null);
-    void syncEngine.queueMutation('collection', collection.id, 'delete', null);
-    setMenu(null);
-    setConfirmDelete(null);
-    notify(`Deleted ${collection.name}`, 'success');
-  };
-
-  const saveSite = () => {
-    const url = domainOf(newUrl.trim());
-    if (!current || !newName.trim() || !url) {
-      notify('Enter a name and a valid HTTPS website address', 'warning');
-      return;
-    }
-    const site: Site = {
-      id: editing?.id ?? createId(),
-      name: newName.trim().slice(0, 200),
-      url,
-    };
-    if (editing) {
-      setCollections((v) =>
-        v.map((c) =>
-          c.id === current.id
-            ? {
-                ...c,
-                sites: c.sites.map((s) => (s.id === editing.id ? site : s)),
-              }
-            : c
-        )
-      );
-      void syncEngine.queueMutation('site', site.id, 'update', {
-        ...site,
-        collectionId: current.id,
-      });
-    } else {
-      setCollections((v) =>
-        v.map((c) => (c.id === current.id ? { ...c, sites: [...c.sites, site] } : c))
-      );
-      void syncEngine.queueMutation('site', site.id, 'insert', {
-        ...site,
-        collectionId: current.id,
-        sortOrder: current.sites.length,
-      });
-    }
-    setNewName('');
-    setNewUrl('');
-    setEditing(null);
-    setModal(null);
-    notify(editing ? 'Website updated' : 'Website saved', 'success');
-  };
-
+  // Handlers
   const openSiteModal = (site?: Site) => {
     setEditing(site ?? null);
     setNewName(site?.name ?? '');
     setNewUrl(site?.url ?? '');
     setModal('site');
-    setMenu(null);
   };
 
-  const removeSite = (site: Site) => {
-    setCollections((v) => v.map((c) => ({ ...c, sites: c.sites.filter((s) => s.id !== site.id) })));
-    void syncEngine.queueMutation('site', site.id, 'delete', null);
-    setMenu(null);
-    notify('Website removed', 'success');
+  const openCollectionModal = (collection?: Collection) => {
+    setEditingCollection(collection ?? null);
+    setNewCollection(collection?.name ?? '');
+    setNewCollectionColor(collection?.color ?? DEFAULT_ACCENT);
+    setModal('collection');
   };
 
-  const moveSite = (siteId: string, targetId: string) => {
-    let moved: Site | undefined;
-    const stripped = collections.map((c) => ({
-      ...c,
-      sites: c.sites.filter((s) => {
-        if (s.id === siteId) {
-          moved = s;
-          return false;
-        }
-        return true;
-      }),
-    }));
-    setCollections(
-      stripped.map((c) => (c.id === targetId && moved ? { ...c, sites: [...c.sites, moved] } : c))
-    );
-    void syncEngine.queueMutation('site', siteId, 'update', {
-      collectionId: targetId,
+  const saveSite = async () => {
+    const url = ensureHttpUrl(newUrl);
+    if (!newName.trim() || !isHttpUrl(url)) {
+      notify('Enter a name and a valid website address', 'warning');
+      return;
+    }
+    if (editing) {
+      await saveBookmark({ name: newName.trim(), url }, editing.id);
+      notify('Shortcut updated');
+    } else if (current) {
+      const bookmark = await saveBookmark({ name: newName.trim(), url });
+      await addToCollection(bookmark.id, current.id);
+      notify('Shortcut added');
+    }
+    setModal(null);
+  };
+
+  const saveCollection = async () => {
+    if (!newCollection.trim()) {
+      notify('Give the collection a name', 'warning');
+      return;
+    }
+    if (editingCollection) {
+      await saveCollectionDB(
+        { name: newCollection, color: newCollectionColor },
+        editingCollection.id
+      );
+      notify('Collection renamed');
+    } else {
+      await saveCollectionDB({
+        name: newCollection,
+        color: newCollectionColor,
+        sortOrder: collections.length,
+      });
+      notify('Collection created');
+    }
+    setModal(null);
+  };
+
+  const deleteCollection = async (collection: Collection) => {
+    const ok = await confirm({
+      title: 'Delete collection?',
+      message: `This will permanently delete "${collection.name}" and all its shortcuts.`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
     });
+    if (!ok) return;
+    await deleteCollectionDB(collection.id);
+    notify('Collection deleted');
+    if (active === collection.id) setActive(null);
   };
 
-  const handleDragEnd = ({ active: dragged, over, delta }: DragEndEvent) => {
-    if (dragged.data.current?.type === 'widget') {
-      const area = document.querySelector('.dashboard-widgets');
-      const id = String(dragged.data.current.widgetId);
-      let updatedX = 0;
-      let updatedY = 0;
-      setWidgets((items) =>
-        items.map((widget) => {
-          if (widget.id !== id) return widget;
-          const width = widget.width ?? (widget.type === 'calendar' ? 228 : 180);
-          const height = widget.height ?? (widget.type === 'calendar' ? 230 : 130);
-          const bounds = area?.getBoundingClientRect();
-          updatedX = Math.max(
-            0,
-            Math.min(window.innerWidth - (bounds?.left ?? 0) - width, (widget.x ?? 0) + delta.x)
-          );
-          updatedY = Math.max(
-            0,
-            Math.min(
-              window.innerHeight - 90 - (bounds?.top ?? 0) - height,
-              (widget.y ?? 0) + delta.y
-            )
-          );
-          return { ...widget, x: updatedX, y: updatedY };
+  const removeSite = async (site: Site) => {
+    await deleteBookmarkDB(site.id);
+    notify('Shortcut removed');
+  };
+
+  const moveSite = async (siteId: string, targetColId: string) => {
+    const sourceColId =
+      current?.id ?? membershipsData?.find((m) => m.bookmarkId === siteId)?.collectionId;
+    if (sourceColId && sourceColId !== targetColId) {
+      await removeFromCollection(siteId, sourceColId);
+    }
+    await addToCollection(siteId, targetColId);
+    notify('Shortcut moved');
+  };
+
+  const addWidget = async (type: 'clock' | 'calendar') => {
+    await saveWidget({
+      widgetType: type,
+      x: 100,
+      y: 100,
+      width: type === 'clock' ? 170 : 228,
+      height: type === 'clock' ? 100 : 280,
+    });
+    setWidgetPickerOpen(false);
+  };
+
+  const updateWidget = async (id: string, rect: WidgetRect) => {
+    await saveWidget({ x: rect.x, y: rect.y, width: rect.w, height: rect.h }, id);
+  };
+
+  const removeWidget = async (id: string) => {
+    await deleteWidget(id);
+  };
+
+  const toggleWidgetLock = async (id: string, locked: boolean) => {
+    await saveWidget({ isLocked: locked }, id);
+  };
+
+  const dismissOnboarding = () => {
+    try {
+      localStorage.setItem('keeper-welcome-seen', 'true');
+    } catch {
+      // ignore
+    }
+    setOnboardingOpen(false);
+  };
+
+  // Drag start: show the site-card drag preview
+  const handleDragStart = (event: DragStartEvent) => {
+    const data = event.active.data.current;
+    if (data?.type === 'site') {
+      const col = collections.find((c) => c.id === data.collectionId);
+      setDraggedSite(col?.sites.find((s) => s.id === event.active.id) ?? null);
+      setDraggedCollection(null);
+    } else if (data?.type === 'collection') {
+      setDraggedSite(null);
+      const col = collections.find((c) => c.id === data.collectionId) ?? null;
+      setDraggedCollection(col);
+      const el = col
+        ? document.querySelector<HTMLElement>(`[data-collection-id="${col.id}"]`)
+        : null;
+      const rect = el?.getBoundingClientRect();
+      setDragGhostSize(rect ? { width: rect.width, height: rect.height } : null);
+    } else {
+      setDraggedSite(null);
+      setDraggedCollection(null);
+      setDragGhostSize(null);
+    }
+  };
+
+  // Drag end handler
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setDraggedSite(null);
+    setDraggedCollection(null);
+    setDragGhostSize(null);
+
+    if (!over) return;
+
+    const activeId = active.id as string;
+    const overId = over.id as string;
+    const activeType = active.data.current?.type as string | undefined;
+    const overType = over.data.current?.type as string | undefined;
+
+    // Site card: reorder within its collection or drop on another grid
+    if (activeType === 'site') {
+      const siteCol = collections.find((c) => c.sites.some((s) => s.id === activeId));
+      const targetColId =
+        overType === 'site' || overType === 'collection'
+          ? (over.data.current?.collectionId as string | undefined)
+          : overId.startsWith('collection-grid:')
+            ? overId.slice('collection-grid:'.length)
+            : undefined;
+      if (!siteCol || !targetColId) return;
+      if (targetColId === siteCol.id) {
+        if (overType !== 'site') return;
+        const ids = siteCol.sites.map((s) => s.id);
+        const oldIndex = ids.indexOf(activeId);
+        const newIndex = ids.indexOf(overId);
+        if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
+        void reorderCollectionBookmarks(siteCol.id, arrayMove(ids, oldIndex, newIndex));
+      } else {
+        void moveSite(activeId, targetColId);
+      }
+      return;
+    }
+
+    if (activeId.startsWith('collection-tab:')) {
+      const activeColId = activeId.slice('collection-tab:'.length);
+      const oldIndex = collections.findIndex((c) => c.id === activeColId);
+      if (oldIndex === -1) return;
+
+      // Drop on a page arrow: move the tab one page over from its current
+      // position — first slot when moving forward, last slot when moving
+      // back — then show that page. Using the tab's own page (not the view)
+      // keeps this correct after arrow-hover page flips.
+      if (overId === 'collection-page-prev' || overId === 'collection-page-next') {
+        const dir = overId === 'collection-page-prev' ? -1 : 1;
+        const originPage = Math.floor(oldIndex / COLLECTIONS_PER_PAGE);
+        const targetPage = originPage + dir;
+        if (targetPage < 0 || targetPage > collectionPageCount - 1) return;
+        const finalIndex =
+          dir === 1
+            ? targetPage * COLLECTIONS_PER_PAGE
+            : targetPage * COLLECTIONS_PER_PAGE + COLLECTIONS_PER_PAGE - 1;
+        const next = collections.filter((_, i) => i !== oldIndex);
+        next.splice(Math.min(finalIndex, next.length), 0, collections[oldIndex]);
+        setCollections(next);
+        void reorderCollections(next.map((c) => c.id));
+        setCollectionPageIndex(targetPage);
+        return;
+      }
+
+      if (!overId.startsWith('collection-tab:')) return;
+      const newIndex = collections.findIndex((c) => `collection-tab:${c.id}` === overId);
+      if (newIndex !== -1 && oldIndex !== newIndex) {
+        const next = arrayMove(collections, oldIndex, newIndex);
+        setCollections(next);
+        void reorderCollections(next.map((c) => c.id));
+        setCollectionPageIndex(
+          Math.min(collectionPageCount - 1, Math.floor(newIndex / COLLECTIONS_PER_PAGE))
+        );
+      }
+    }
+  };
+
+  const copyText = async (text: string, message = 'Copied to clipboard') => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      notify(message, 'success');
+    } catch {
+      notify('Could not copy to clipboard', 'warning');
+    }
+  };
+
+  const openExternal = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const findSiteEntry = (siteId: string) => {
+    for (const collection of collections) {
+      const site = collection.sites.find((item) => item.id === siteId);
+      if (site) return { site, collection };
+    }
+    return null;
+  };
+
+  const openSiteMenu = (site: Site, x: number, y: number) => {
+    const entry = findSiteEntry(site.id);
+    const source = entry?.collection;
+    const targets = collections.filter(
+      (collection) => !collection.sites.some((item) => item.id === site.id)
+    );
+    const items: ContextMenuEntry[] = [
+      menuItem('open', 'Open website', () => openExternal(ensureHttpUrl(site.url)), {
+        icon: ExternalLink,
+      }),
+      menuItem('edit', 'Edit shortcut', () => openSiteModal(site), { icon: Pencil }),
+      menuDivider,
+      menuItem('copy-name', 'Copy shortcut name', () => void copyText(site.name), {
+        icon: Copy,
+      }),
+      menuItem('copy-url', 'Copy website URL', () => void copyText(ensureHttpUrl(site.url)), {
+        icon: Link2,
+      }),
+    ];
+    if (source) {
+      items.push(
+        menuItem('open-collection', `Open ${source.name}`, () => setActive(source.id), {
+          icon: Folder,
         })
       );
-      void syncEngine.queueMutation('widget', id, 'update', {
-        x: updatedX,
-        y: updatedY,
-      });
-      return;
     }
-    if (!over) return;
-    if (dragged.data.current?.type === 'collection') {
-      if (over.data.current?.type !== 'collection') return;
-      const from = String(dragged.data.current.collectionId);
-      const to = String(over.data.current.collectionId);
-      setCollections((items) => {
-        const fromIndex = items.findIndex((c) => c.id === from);
-        const toIndex = items.findIndex((c) => c.id === to);
-        if (fromIndex >= 0 && toIndex >= 0) {
-          const next = arrayMove(items, fromIndex, toIndex);
-          next.forEach((col, idx) => {
-            void syncEngine.queueMutation('collection', col.id, 'update', {
-              sortOrder: idx,
-            });
-          });
-          return next;
-        }
-        return items;
-      });
-      return;
-    }
-    const sourceId = String(dragged.id);
-    const fromCollection = dragged.data.current?.collectionId as string | undefined;
-    const toCollection = over.data.current?.collectionId as string | undefined;
-    if (!fromCollection || !toCollection) return;
-    setCollections((items) => {
-      const source = items.find((c) => c.id === fromCollection);
-      const target = items.find((c) => c.id === toCollection);
-      const sourceIndex = source?.sites.findIndex((s) => s.id === sourceId) ?? -1;
-      if (!source || !target || sourceIndex < 0) return items;
-      if (fromCollection === toCollection) {
-        const targetIndex = source.sites.findIndex((s) => s.id === String(over.id));
-        if (targetIndex < 0 || targetIndex === sourceIndex) return items;
-        const reordered = arrayMove(source.sites, sourceIndex, targetIndex);
-        reordered.forEach((s, idx) => {
-          void syncEngine.queueMutation('site', s.id, 'update', {
-            collectionId: fromCollection,
-            sortOrder: idx,
-          });
-        });
-        return items.map((c) => (c.id === fromCollection ? { ...c, sites: reordered } : c));
+    items.push(menuDivider, menuLabel('MOVE TO COLLECTION'));
+    if (targets.length === 0) {
+      items.push(menuItem('no-targets', 'No other collections', () => {}, { disabled: true }));
+    } else {
+      for (const collection of targets) {
+        items.push(
+          menuItem(`move-${collection.id}`, collection.name, () => {
+            void moveSite(site.id, collection.id);
+          })
+        );
       }
-      const [site] = source.sites.slice(sourceIndex, sourceIndex + 1);
-      const remaining = source.sites.filter((s) => s.id !== sourceId);
-      const targetIndex = target.sites.findIndex((s) => s.id === String(over.id));
-      const destination = [...target.sites];
-      destination.splice(targetIndex < 0 ? destination.length : targetIndex, 0, site);
-      destination.forEach((s, idx) => {
-        void syncEngine.queueMutation('site', s.id, 'update', {
-          collectionId: toCollection,
-          sortOrder: idx,
-        });
-      });
-      return items.map((c) =>
-        c.id === fromCollection
-          ? { ...c, sites: remaining }
-          : c.id === toCollection
-            ? { ...c, sites: destination }
-            : c
-      );
+    }
+    items.push(
+      menuDivider,
+      menuItem('remove', 'Remove shortcut', () => void removeSite(site), {
+        icon: Trash2,
+        danger: true,
+      })
+    );
+    openContextMenu({
+      x,
+      y,
+      title: site.name,
+      font: source?.cardFont ?? source?.font ?? undefined,
+      items,
     });
   };
 
-  if (adminRouteOpen) {
+  const openCollectionMenu = (collection: Collection, x: number, y: number) => {
+    const isActive = active === collection.id;
+    openContextMenu({
+      x,
+      y,
+      title: collection.name,
+      font: collection.nameFont ?? collection.font ?? undefined,
+      items: [
+        menuItem(
+          'open',
+          isActive ? 'Close collection' : 'Open collection',
+          () => setActive(isActive ? null : collection.id),
+          { icon: Folder }
+        ),
+        menuItem('rename', 'Rename collection', () => openCollectionModal(collection), {
+          icon: Pencil,
+        }),
+        menuItem(
+          'settings',
+          'Collection settings',
+          () => {
+            setSettingsSection('collections');
+            setModal('settings');
+          },
+          { icon: Settings }
+        ),
+        menuDivider,
+        menuItem('copy-name', 'Copy collection name', () => void copyText(collection.name), {
+          icon: Copy,
+        }),
+        menuDivider,
+        menuItem('delete', 'Delete collection', () => void deleteCollection(collection), {
+          icon: Trash2,
+          danger: true,
+        }),
+      ],
+    });
+  };
+
+  const openWidgetMenu = (widget: DashboardWidget, x: number, y: number) => {
+    const maxOrder = Math.max(-1, ...widgets.map((item) => item.sortOrder ?? 0));
+    openContextMenu({
+      x,
+      y,
+      title: `${widget.type} widget`,
+      items: [
+        menuItem(
+          'lock',
+          widget.locked ? 'Unlock widget' : 'Lock widget',
+          () => void toggleWidgetLock(widget.id, !widget.locked),
+          { icon: widget.locked ? Unlock : Lock }
+        ),
+        menuItem(
+          'front',
+          'Bring to front',
+          () => {
+            void saveWidget({ sortOrder: maxOrder + 1 }, widget.id);
+          },
+          { icon: BringToFront }
+        ),
+        menuItem(
+          'reset',
+          'Reset position & size',
+          () => {
+            void saveWidget(
+              {
+                x: 40,
+                y: 40,
+                width: widget.type === 'clock' ? 170 : 228,
+                height: widget.type === 'clock' ? 100 : 280,
+              },
+              widget.id
+            );
+          },
+          { icon: RotateCcw }
+        ),
+        menuDivider,
+        menuItem('remove', 'Remove widget', () => void removeWidget(widget.id), {
+          icon: Trash2,
+          danger: true,
+        }),
+      ],
+    });
+  };
+
+  const openSyncMenu = (x: number, y: number) => {
+    if (!user?.id) {
+      openContextMenu({
+        x,
+        y,
+        title: 'Cloud sync',
+        items: [
+          menuItem('signin', 'Sign in to sync', () => setAuthModalOpen(true), {
+            icon: Lock,
+          }),
+          menuItem(
+            'settings',
+            'Open settings',
+            () => {
+              setSettingsSection('profile');
+              setModal('settings');
+            },
+            { icon: Settings }
+          ),
+        ],
+      });
+      return;
+    }
+    const enabled = syncBadgeState.cloudBackupEnabled;
+    const automated = syncBadgeState.automatedSyncEnabled;
+    openContextMenu({
+      x,
+      y,
+      title: 'Sync & backup',
+      items: [
+        menuItem('sync-now', 'Sync now', () => void syncNow(), {
+          icon: RefreshCw,
+          disabled: !enabled || syncBadgeState.status === 'syncing',
+        }),
+        menuItem(
+          'settings',
+          'Sync settings',
+          () => {
+            setSettingsSection('data');
+            setModal('settings');
+          },
+          { icon: Settings }
+        ),
+        menuDivider,
+        menuItem(
+          'cloud',
+          enabled ? 'Pause cloud backup' : 'Resume cloud backup',
+          () => void setSyncEnabled(!enabled),
+          { icon: enabled ? PauseCircle : Cloud }
+        ),
+        menuItem(
+          'auto',
+          automated ? 'Disable automated sync' : 'Enable automated sync',
+          () => {
+            if (!automated && !enabled) {
+              notify('Turn on Cloud backup to enable automated sync.', 'warning');
+              return;
+            }
+            void setAutomatedSyncEnabled(!automated);
+          },
+          { icon: RefreshCw, disabled: !enabled }
+        ),
+      ],
+    });
+  };
+
+  const openSearchMenu = (x: number, y: number) => {
+    const query = search.trim();
+    openContextMenu({
+      x,
+      y,
+      title: 'Search',
+      items: [
+        menuItem(
+          'web',
+          `Search the web for “${query || '…'}”`,
+          () => {
+            if (!query) return;
+            window.open(
+              `https://www.google.com/search?q=${encodeURIComponent(query)}`,
+              '_blank',
+              'noopener,noreferrer'
+            );
+          },
+          { icon: Search, disabled: !query }
+        ),
+        menuItem('copy', 'Copy search query', () => void copyText(query), {
+          icon: Copy,
+          disabled: !query,
+        }),
+        menuItem('focus', 'Focus search field', () => setSearchFocusRequest((value) => value + 1), {
+          icon: Search,
+        }),
+        menuItem(
+          'clear',
+          'Clear search',
+          () => {
+            setSearch('');
+            setQueryOpen(false);
+          },
+          { icon: Trash2 }
+        ),
+      ],
+    });
+  };
+
+  const setNativeValue = (element: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+    const prototype =
+      element instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  const pasteText = async (element: HTMLElement) => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        const start = element.selectionStart ?? element.value.length;
+        const end = element.selectionEnd ?? start;
+        setNativeValue(element, element.value.slice(0, start) + text + element.value.slice(end));
+        const position = start + text.length;
+        element.setSelectionRange(position, position);
+      } else if (element.isContentEditable) {
+        document.execCommand('insertText', false, text);
+      }
+      notify('Pasted', 'success');
+    } catch {
+      notify('Clipboard paste is unavailable', 'warning');
+    }
+  };
+
+  const openEditableMenu = (element: HTMLElement, x: number, y: number) => {
+    if (element instanceof HTMLSelectElement) {
+      const dispatchChange = () => element.dispatchEvent(new Event('change', { bubbles: true }));
+      openContextMenu({
+        x,
+        y,
+        title: 'Select field',
+        items: [
+          menuItem('focus', 'Focus field', () => element.focus(), { icon: TextSelect }),
+          menuItem('first', 'Select first option', () => {
+            element.selectedIndex = 0;
+            dispatchChange();
+          }),
+          menuItem('last', 'Select last option', () => {
+            element.selectedIndex = element.options.length - 1;
+            dispatchChange();
+          }),
+          menuDivider,
+          menuItem(
+            'clear',
+            'Clear selection',
+            () => {
+              for (const option of Array.from(element.options)) option.selected = false;
+              dispatchChange();
+            },
+            { disabled: !element.multiple }
+          ),
+        ],
+      });
+      return;
+    }
+
+    if (element instanceof HTMLInputElement) {
+      if (element.type === 'checkbox' || element.type === 'radio') {
+        const label = (
+          element.closest('label')?.textContent ||
+          element.getAttribute('aria-label') ||
+          element.name ||
+          element.type
+        )
+          .trim()
+          .replace(/\s+/g, ' ')
+          .slice(0, 80);
+        openContextMenu({
+          x,
+          y,
+          title: label,
+          items: [
+            menuItem('toggle', element.checked ? 'Uncheck' : 'Check', () => {
+              const checked = !element.checked;
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.set?.call(
+                element,
+                checked
+              );
+              element.dispatchEvent(new Event('click', { bubbles: true }));
+            }),
+            menuItem('copy-label', 'Copy label', () => void copyText(label), { icon: Copy }),
+          ],
+        });
+        return;
+      }
+      if (element.type === 'color') {
+        openContextMenu({
+          x,
+          y,
+          title: 'Color picker',
+          items: [
+            menuItem('pick', 'Pick color', () => element.click(), { icon: Image }),
+            menuItem('copy', 'Copy color value', () => void copyText(element.value), {
+              icon: Copy,
+            }),
+          ],
+        });
+        return;
+      }
+      if (['date', 'time', 'datetime-local', 'month', 'week'].includes(element.type)) {
+        openContextMenu({
+          x,
+          y,
+          title: 'Date field',
+          items: [
+            menuItem('copy', 'Copy value', () => void copyText(element.value), {
+              icon: Copy,
+              disabled: !element.value,
+            }),
+            menuItem('clear', 'Clear value', () => setNativeValue(element, ''), {
+              icon: X,
+              disabled: !element.value,
+            }),
+          ],
+        });
+        return;
+      }
+    }
+
+    const isTextField =
+      element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLInputElement ||
+      element.isContentEditable;
+    const isTextInput =
+      !(element instanceof HTMLInputElement) ||
+      ['', 'text', 'search', 'url', 'email', 'password', 'tel', 'number'].includes(element.type);
+    if (!isTextField || !isTextInput) {
+      openWorkspaceMenu(x, y);
+      return;
+    }
+
+    const hasSelection =
+      element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+        ? (element.selectionStart ?? -1) !== (element.selectionEnd ?? -1)
+        : Boolean(window.getSelection()?.toString());
+    const selectAll = () => {
+      element.focus();
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        element.select();
+      } else if (element.isContentEditable) {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+    };
+
+    openContextMenu({
+      x,
+      y,
+      title: 'Text field',
+      items: [
+        menuItem(
+          'cut',
+          'Cut',
+          () => {
+            element.focus();
+            document.execCommand('cut');
+          },
+          { icon: Scissors, disabled: !hasSelection }
+        ),
+        menuItem(
+          'copy',
+          'Copy',
+          () => {
+            element.focus();
+            document.execCommand('copy');
+          },
+          { icon: Copy, disabled: !hasSelection }
+        ),
+        menuItem('paste', 'Paste', () => void pasteText(element), { icon: ClipboardPaste }),
+        menuDivider,
+        menuItem('select-all', 'Select all', selectAll, { icon: TextSelect }),
+      ],
+    });
+  };
+
+  const openLinkMenu = (link: HTMLAnchorElement, x: number, y: number) => {
+    const url = new URL(link.href, window.location.href).href;
+    const canOpen = /^(https?:|mailto:|tel:)/i.test(url);
+    const label = link.textContent?.trim().replace(/\s+/g, ' ') || url;
+    openContextMenu({
+      x,
+      y,
+      title: label.slice(0, 80),
+      items: [
+        menuItem('open', 'Open link', () => openExternal(url), {
+          icon: ExternalLink,
+          disabled: !canOpen,
+        }),
+        menuItem('copy-url', 'Copy link URL', () => void copyText(url), { icon: Link2 }),
+        menuItem('copy-text', 'Copy link text', () => void copyText(label), {
+          icon: Copy,
+          disabled: label === url,
+        }),
+      ],
+    });
+  };
+
+  const openImageMenu = (image: HTMLImageElement, x: number, y: number) => {
+    const source = image.currentSrc || image.src;
+    if (!source) {
+      openWorkspaceMenu(x, y);
+      return;
+    }
+    let url: string;
+    try {
+      url = new URL(source, window.location.href).href;
+    } catch {
+      openWorkspaceMenu(x, y);
+      return;
+    }
+    openContextMenu({
+      x,
+      y,
+      title: image.alt?.trim() || 'Image',
+      items: [
+        menuItem('open', 'Open image', () => openExternal(url), { icon: Image }),
+        menuItem('copy-url', 'Copy image address', () => void copyText(url), { icon: Copy }),
+      ],
+    });
+  };
+
+  const openButtonMenu = (button: HTMLElement, x: number, y: number) => {
+    const label = (
+      button.getAttribute('aria-label') ||
+      button.textContent ||
+      button.getAttribute('title') ||
+      'Control'
+    )
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 80);
+    const disabled =
+      button instanceof HTMLButtonElement
+        ? button.disabled
+        : button.getAttribute('aria-disabled') === 'true';
+    openContextMenu({
+      x,
+      y,
+      title: label,
+      items: [
+        menuItem('activate', 'Activate control', () => button.click(), {
+          icon: MousePointerClick,
+          disabled,
+        }),
+        menuItem('copy-label', 'Copy control label', () => void copyText(label), {
+          icon: Copy,
+          disabled: label === 'Control',
+        }),
+      ],
+    });
+  };
+
+  const openDialogMenu = (element: HTMLElement, x: number, y: number) => {
+    const dialog = element.closest<HTMLElement>('[role="dialog"], .overlay');
+    const title =
+      dialog?.getAttribute('aria-label') ||
+      dialog?.querySelector('h1, h2, h3')?.textContent?.trim() ||
+      'Dialog';
+    openContextMenu({
+      x,
+      y,
+      title,
+      items: [
+        menuItem(
+          'close',
+          'Close dialog',
+          () => {
+            const closeButton = dialog?.querySelector<HTMLElement>(
+              '.modal-close, .sync-popover-close, [aria-label*="close" i]'
+            );
+            if (closeButton) closeButton.click();
+            else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          },
+          { icon: X }
+        ),
+        menuItem(
+          'copy-text',
+          'Copy dialog text',
+          () => {
+            void copyText((dialog?.innerText ?? '').trim().slice(0, 4000));
+          },
+          { icon: Copy }
+        ),
+      ],
+    });
+  };
+
+  const openWorkspaceMenu = (x: number, y: number) => {
+    const items: ContextMenuEntry[] = [];
+    if (active && current) {
+      items.push(
+        menuItem('add-site', 'Add website', () => openSiteModal(), { icon: Plus }),
+        menuItem(
+          'collection-settings',
+          'Collection settings',
+          () => {
+            setSettingsSection('collections');
+            setModal('settings');
+          },
+          { icon: Settings }
+        )
+      );
+    } else {
+      items.push(
+        menuItem('add-widget', 'Add widget', () => setWidgetPickerOpen(true), { icon: Plus }),
+        menuItem('new-collection', 'New collection', () => openCollectionModal(), {
+          icon: FolderPlus,
+        })
+      );
+    }
+    items.push(
+      menuDivider,
+      menuItem(
+        'settings',
+        'Settings',
+        () => {
+          setSettingsSection('appearance');
+          setModal('settings');
+        },
+        { icon: Settings }
+      ),
+      menuItem('shortcuts', 'Keyboard shortcuts', () => setHelpOpen(true), {
+        icon: Keyboard,
+      })
+    );
+    if (!user?.id) {
+      items.push(menuItem('signin', 'Sign in', () => setAuthModalOpen(true), { icon: Lock }));
+    }
+    openContextMenu({ x, y, title: 'Keeper', items });
+  };
+
+  const contextMenuDeps = {
+    collections,
+    widgets,
+    active,
+    current,
+    search,
+    isAuthenticated: !!user?.id,
+    syncState: syncBadgeState,
+    openSiteModal,
+    openCollectionModal,
+    openSiteMenu,
+    openCollectionMenu,
+    openWidgetMenu,
+    openSyncMenu,
+    openSearchMenu,
+    openEditableMenu,
+    openLinkMenu,
+    openImageMenu,
+    openButtonMenu,
+    openDialogMenu,
+    openWorkspaceMenu,
+    setActive,
+    setSettingsSection,
+    setModal,
+  };
+  const contextMenuDepsRef = useRef(contextMenuDeps);
+  useEffect(() => {
+    contextMenuDepsRef.current = contextMenuDeps;
+  });
+
+  useEffect(() => {
+    const handleContextMenu = (event: MouseEvent) => {
+      const deps = contextMenuDepsRef.current;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      event.preventDefault();
+      if (target.closest('.context-menu')) return;
+
+      const x = event.clientX;
+      const y = event.clientY;
+      const editable = target.closest<HTMLElement>('input, textarea, select, [contenteditable]');
+      if (editable) {
+        deps.openEditableMenu(editable, x, y);
+        return;
+      }
+
+      const marked = target.closest<HTMLElement>('[data-context-menu]');
+      if (marked) {
+        const kind = marked.dataset.contextMenu;
+        const siteId = marked.dataset.siteId;
+        const collectionId = marked.dataset.collectionId;
+        const widgetId = marked.dataset.widgetId;
+        if (kind === 'site' || kind === 'search-result') {
+          const entry = siteId
+            ? deps.collections
+                .map((collection) => ({
+                  collection,
+                  site: collection.sites.find((site) => site.id === siteId),
+                }))
+                .find((item) => item.site)
+            : null;
+          if (entry?.site) {
+            deps.openSiteMenu(entry.site, x, y);
+            return;
+          }
+        } else if (kind === 'collection') {
+          const collection = deps.collections.find((item) => item.id === collectionId);
+          if (collection) {
+            deps.openCollectionMenu(collection, x, y);
+            return;
+          }
+        } else if (kind === 'dashboard-widget') {
+          const widget = deps.widgets.find((item) => item.id === widgetId);
+          if (widget) {
+            deps.openWidgetMenu(widget, x, y);
+            return;
+          }
+        } else if (kind === 'add-collection') {
+          openContextMenu({
+            x,
+            y,
+            title: 'New collection',
+            items: [
+              menuItem('new', 'New collection', () => deps.openCollectionModal(), {
+                icon: FolderPlus,
+              }),
+            ],
+          });
+          return;
+        } else if (kind === 'add-site') {
+          openContextMenu({
+            x,
+            y,
+            title: deps.current?.name ?? 'Collection',
+            items: [
+              menuItem('add', 'Add website', () => deps.openSiteModal(), { icon: Plus }),
+              menuItem(
+                'settings',
+                'Collection settings',
+                () => {
+                  deps.setSettingsSection('collections');
+                  deps.setModal('settings');
+                },
+                { icon: Settings }
+              ),
+            ],
+          });
+          return;
+        } else if (kind === 'home') {
+          openContextMenu({
+            x,
+            y,
+            title: 'Home',
+            items: [
+              menuItem('dashboard', 'Go to dashboard', () => deps.setActive(null), {
+                icon: Home,
+              }),
+              menuItem('new', 'New collection', () => deps.openCollectionModal(), {
+                icon: FolderPlus,
+              }),
+              menuItem(
+                'settings',
+                'Settings',
+                () => {
+                  deps.setSettingsSection('appearance');
+                  deps.setModal('settings');
+                },
+                { icon: Settings }
+              ),
+            ],
+          });
+          return;
+        } else if (kind === 'sync') {
+          deps.openSyncMenu(x, y);
+          return;
+        } else if (kind === 'search') {
+          deps.openSearchMenu(x, y);
+          return;
+        }
+      }
+
+      const link = target.closest<HTMLAnchorElement>('a[href]');
+      if (link) {
+        deps.openLinkMenu(link, x, y);
+        return;
+      }
+      const image = target.closest<HTMLImageElement>('img');
+      if (image) {
+        deps.openImageMenu(image, x, y);
+        return;
+      }
+      const button = target.closest<HTMLElement>('button, [role="button"]');
+      if (button) {
+        deps.openButtonMenu(button, x, y);
+        return;
+      }
+      const dialog = target.closest<HTMLElement>('[role="dialog"], .overlay');
+      if (dialog) {
+        deps.openDialogMenu(dialog, x, y);
+        return;
+      }
+      deps.openWorkspaceMenu(x, y);
+    };
+    document.addEventListener('contextmenu', handleContextMenu);
+    return () => document.removeEventListener('contextmenu', handleContextMenu);
+  }, [openContextMenu]);
+
+  if (mode === 'loading') {
     return (
-      <AdminPage
-        onExit={() => {
-          setAdminRouteOpen(false);
-          if (window.location.pathname.startsWith('/admin')) {
-            window.history.pushState({}, '', '/');
-          }
-          if (window.location.hash.startsWith('#/admin')) {
-            window.location.hash = '';
-          }
-        }}
-      />
+      <div className="grid min-h-screen place-items-center text-[var(--muted)]">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 animate-pulse place-items-center rounded-xl bg-[var(--accent)] text-lg font-bold text-[#101116]">
+            K
+          </span>
+          Loading Keeper…
+        </div>
+      </div>
     );
   }
 
   return (
     <DndContext
       sensors={sensors}
-      modifiers={[widgetDragModifier]}
-      collisionDetection={(args) => {
-        if (args.active.data.current?.type === 'widget') return [];
-        const collisions = pointerWithin(args);
-        return collisions.length ? collisions : closestCenter(args);
-      }}
-      onDragStart={({ active: dragged }) =>
-        setDraggedSite(
-          collections.flatMap((c) => c.sites).find((site) => site.id === String(dragged.id)) ?? null
-        )
-      }
-      onDragEnd={(event) => {
-        handleDragEnd(event);
-        setDraggedSite(null);
-        clearGuides();
-      }}
-      onDragCancel={() => {
-        setDraggedSite(null);
-        clearGuides();
-      }}
+      collisionDetection={pointerWithin}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
     >
-      <main
-        ref={appRef}
-        className="app relative flex min-h-screen flex-col overflow-hidden font-[var(--ui-font)] text-[var(--text)]"
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setMenu({ x: e.clientX, y: e.clientY });
-        }}
-      >
+      <main className="app-root relative flex h-dvh w-full flex-col overflow-hidden text-[var(--text)]">
+        <CollectionStripMeasure page={collectionPageIndex} />
         <Topbar
           collections={collections}
-          visibleCollections={visibleCollections}
-          collectionPage={collectionPage}
+          collectionsPerPage={COLLECTIONS_PER_PAGE}
+          collectionPage={collectionPageIndex}
           collectionPageCount={collectionPageCount}
           showAddCollection={showAddCollection}
           activeCollectionId={active}
-          accentColor={preferences.accent}
-          isAuthenticated={!!session?.user.id}
+          accentColor={DEFAULT_ACCENT}
+          isAuthenticated={!!user?.id}
+          syncState={syncBadgeState}
           onPageChange={setCollectionPageIndex}
           onSelectCollection={setActive}
-          onCollectionContextMenu={(e, c) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setMenu({ x: e.clientX, y: e.clientY, collection: c });
-          }}
           onAddCollection={() => openCollectionModal()}
           onOpenDataSettings={() => {
             setSettingsSection('data');
             setModal('settings');
           }}
-          onRequireAuth={() => {
-            notify('Please sign in first to use cloud backup and sync.', 'warning');
-            setAuthModalOpen(true);
-          }}
+          onRequireAuth={() => setAuthModalOpen(true)}
+          onManualSync={() => void syncNow()}
+          onToggleCloudBackup={(enabled) => void setSyncEnabled(enabled)}
+          onToggleAutomatedSync={(enabled) => void setAutomatedSyncEnabled(enabled)}
         />
 
         <GlobalSearch
@@ -1215,29 +1405,19 @@ function App() {
           setOpen={setQueryOpen}
           focusRequest={searchFocusRequest}
         />
+
         {!current ? (
-          <section className="home dashboard-home relative grid min-h-[570px] flex-1 place-items-center px-6 pt-[70px] pb-[100px] max-[760px]:min-h-[calc(100vh-111px)] max-[760px]:pt-[50px]">
+          <section
+            ref={viewRef}
+            className="home dashboard-home relative grid min-h-[570px] flex-1 place-items-center px-6 pt-[70px] pb-[100px] max-[760px]:min-h-[calc(100vh-111px)] max-[760px]:pt-[50px]"
+          >
             <DashboardWidgets
               widgets={widgets}
-              onRemove={(id) => {
-                setWidgets((items) => items.filter((widget) => widget.id !== id));
-                void syncEngine.queueMutation('widget', id, 'delete', null);
-              }}
-              onResize={(id, size) => {
-                setWidgets((items) =>
-                  items.map((widget) => (widget.id === id ? { ...widget, ...size } : widget))
-                );
-                void syncEngine.queueMutation('widget', id, 'update', size);
-              }}
+              onUpdate={updateWidget}
+              onRemove={removeWidget}
+              onToggleLock={toggleWidgetLock}
             />
-            {alignmentGuides.map((guide, index) => (
-              <span
-                key={`${guide.axis}-${guide.position}-${index}`}
-                aria-hidden="true"
-                className={`alignment-guide alignment-guide-${guide.axis}`}
-                style={guide.axis === 'x' ? { left: guide.position } : { top: guide.position }}
-              />
-            ))}
+
             <div className="hero-copy">
               <GlobalSearch
                 variant="home"
@@ -1268,10 +1448,10 @@ function App() {
                 {widgetPickerOpen && (
                   <div className="widget-picker">
                     <div className="widget-picker-heading">ADD A WIDGET</div>
-                    <button onClick={() => addWidget('clock')}>
+                    <button onClick={() => void addWidget('clock')}>
                       <Clock3 size={16} /> Clock
                     </button>
-                    <button onClick={() => addWidget('calendar')}>
+                    <button onClick={() => void addWidget('calendar')}>
                       <CalendarDays size={16} /> Calendar
                     </button>
                   </div>
@@ -1302,36 +1482,25 @@ function App() {
           </section>
         ) : (
           <section
+            ref={viewRef}
             className="collection-page mx-auto flex min-h-[calc(100vh-122px)] w-[calc(100%-64px)] flex-1 flex-col pt-6 pb-4 max-[760px]:min-h-[calc(100vh-111px)] max-[760px]:w-[calc(100%-32px)] max-[760px]:pt-4 max-[760px]:pb-[10px] max-[430px]:w-[calc(100%-24px)] max-[430px]:pt-3"
             style={
               {
-                '--collection-color': current.color || preferences.accent,
+                '--collection-color': current.color || DEFAULT_ACCENT,
                 '--collection-font': current.cardFont
                   ? `'${current.cardFont}', sans-serif`
                   : current.font
                     ? `'${current.font}', sans-serif`
                     : 'var(--ui-font)',
-                '--card-font-size': `${current.cardFontSize ?? preferences.size}px`,
+                '--card-font-size': `${current.cardFontSize ?? 16}px`,
               } as CSSProperties
             }
           >
             <CollectionGrid
               collection={current}
-              onContextMenu={(site, e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setMenu({ x: e.clientX, y: e.clientY, site });
-              }}
-              onMenu={(site, rect) => setMenu({ x: rect.right, y: rect.bottom, site })}
+              onMenu={(site, rect) => openSiteMenu(site, rect.right, rect.bottom)}
               onAdd={() => openSiteModal()}
             />
-            <button
-              className="footer-home collection-dashboard-home"
-              onClick={() => setActive(null)}
-            >
-              <Home size={15} />
-              <span>Home</span>
-            </button>
             <button
               className="settings-fab collection-settings-fab"
               aria-label="Open settings"
@@ -1348,23 +1517,25 @@ function App() {
 
         {modal && (
           <div
+            ref={modalAnimRef}
             className="overlay"
-            onMouseDown={(e) =>
-              e.target === e.currentTarget &&
-              (appearancePreview && modal === 'settings'
-                ? (setAppearancePreview(null), setModal(null))
-                : setModal(null))
-            }
+            onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}
           >
-            <div className={`modal ${modal === 'settings' ? 'settings-modal' : ''}`}>
-              <button
-                className="modal-close"
-                onClick={() => {
-                  if (modal === 'settings') setAppearancePreview(null);
-                  setModal(null);
-                }}
-                aria-label="Close"
-              >
+            <div
+              ref={modalDialogRef}
+              tabIndex={-1}
+              className={`modal ${modal === 'settings' ? 'settings-modal' : ''}`}
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                modal === 'collection'
+                  ? 'Collection'
+                  : modal === 'site'
+                    ? 'Website shortcut'
+                    : 'Settings'
+              }
+            >
+              <button className="modal-close" onClick={() => setModal(null)} aria-label="Close">
                 <X size={17} />
               </button>
               {modal === 'collection' && (
@@ -1372,14 +1543,12 @@ function App() {
                   isEditing={!!editingCollection}
                   collectionName={newCollection}
                   collectionColor={newCollectionColor}
-                  defaultAccent={preferences.accent}
+                  defaultAccent={DEFAULT_ACCENT}
+                  accentPalette={siteConfig.accentPalette}
                   onNameChange={setNewCollection}
                   onColorChange={setNewCollectionColor}
-                  onSave={saveCollection}
-                  onCancel={() => {
-                    setEditingCollection(null);
-                    setModal(null);
-                  }}
+                  onSave={() => void saveCollection()}
+                  onCancel={() => setModal(null)}
                 />
               )}
               {modal === 'site' && (
@@ -1390,101 +1559,32 @@ function App() {
                   siteUrl={newUrl}
                   onNameChange={setNewName}
                   onUrlChange={setNewUrl}
-                  onSave={saveSite}
+                  onSave={() => void saveSite()}
                   onCancel={() => setModal(null)}
                 />
               )}
               {modal === 'settings' && (
-                <SettingsPanel
-                  preferences={preferences}
-                  setPreferences={(action) => {
-                    setPreferences((current) => {
-                      const next = typeof action === 'function' ? action(current) : action;
-                      void syncEngine.queueMutation(
-                        'preferences',
-                        'user_preferences',
-                        'update',
-                        next
-                      );
-                      return next;
-                    });
-                  }}
-                  onAppearancePreview={setAppearancePreview}
-                  collections={collections}
-                  onCollectionsUpdate={(updates) => {
-                    setCollections((items) =>
-                      items.map((collection) => ({
-                        ...collection,
-                        ...(updates[collection.id] ?? {}),
-                      }))
-                    );
-                    for (const [colId, patch] of Object.entries(updates)) {
-                      void syncEngine.queueMutation('collection', colId, 'update', patch);
-                    }
-                  }}
-                  onNotify={notify}
-                  initialSection={settingsSection}
-                  initialCollectionId={settingsCollectionId}
-                  profile={profile}
-                  setProfile={(action) => {
-                    setProfile((current) => {
-                      const next = typeof action === 'function' ? action(current) : action;
-                      void syncEngine.queueMutation('profile', 'user_profile', 'update', next);
-                      return next;
-                    });
-                  }}
-                  onImport={importBackup}
-                  onWipeLocalData={wipeAllKeeperData}
-                  widgets={widgets}
-                  searchPosition={searchPosition}
-                  checkpoints={checkpoints}
-                  onCheckpointsChange={(action) => {
-                    setCheckpoints((current) => {
-                      const next = typeof action === 'function' ? action(current) : action;
-                      const currentIds = new Set(current.map((c) => c.exportedAt));
-                      const nextIds = new Set(next.map((c) => c.exportedAt));
-                      for (const cp of next) {
-                        if (!currentIds.has(cp.exportedAt)) {
-                          void syncEngine.queueMutation('checkpoint', cp.exportedAt, 'insert', cp);
-                        }
-                      }
-                      for (const cp of current) {
-                        if (!nextIds.has(cp.exportedAt)) {
-                          void syncEngine.queueMutation(
-                            'checkpoint',
-                            cp.exportedAt,
-                            'delete',
-                            null
-                          );
-                        }
-                      }
-                      return next;
-                    });
-                  }}
-                  userEmail={session?.user.email ?? ''}
-                  isAuthenticated={!!session?.user.id}
-                  syncState={syncState}
-                  onSignOut={async () => {
-                    const { error } = await supabase!.auth.signOut();
-                    if (error) notify('Could not sign out. Please try again.', 'error');
-                    else setModal(null);
-                  }}
-                  onSignIn={() => {
-                    setModal(null);
-                    setAuthModalOpen(true);
-                  }}
-                />
+                <SettingsPanel onClose={() => setModal(null)} initialSection={settingsSection} />
               )}
             </div>
           </div>
         )}
+
         {onboardingOpen && <OnboardingModal onDismiss={dismissOnboarding} />}
         {authModalOpen && (
           <div
+            ref={authAnimRef}
             className="overlay"
             onMouseDown={(e) => e.target === e.currentTarget && setAuthModalOpen(false)}
           >
-            <div className="optional-auth-modal">
+            <div
+              ref={authDialogRef}
+              tabIndex={-1}
+              className="optional-auth-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sign in"
+            >
               <button
                 className="modal-close"
                 onClick={() => setAuthModalOpen(false)}
@@ -1492,63 +1592,9 @@ function App() {
               >
                 <X size={17} />
               </button>
-              <AuthScreen
-                recovery={passwordRecovery}
-                onAuthenticated={() => {
-                  setAuthModalOpen(false);
-                  setPasswordRecovery(false);
-                }}
-              />
+              <AuthScreen />
             </div>
           </div>
-        )}
-        {confirmDelete && (
-          <ConfirmDeleteModal
-            collection={confirmDelete}
-            onConfirm={() => deleteCollection(confirmDelete)}
-            onCancel={() => setConfirmDelete(null)}
-          />
-        )}
-        <ToastStack
-          toasts={toasts}
-          onDismiss={(id) => setToasts((items) => items.filter((item) => item.id !== id))}
-        />
-        {menu && (
-          <AppContextMenu
-            ref={menuRef}
-            menu={menu}
-            collections={collections}
-            onRenameCollection={(c) => openCollectionModal(c)}
-            onOpenCollectionSettings={(colId) => {
-              setSettingsCollectionId(colId);
-              setSettingsSection('collections');
-              setModal('settings');
-              setMenu(null);
-            }}
-            onDeleteCollection={(c) => {
-              setConfirmDelete(c);
-              setMenu(null);
-            }}
-            onOpenSite={(s) => {
-              window.open(`https://${s.url}`, '_blank');
-              setMenu(null);
-            }}
-            onEditSite={(s) => openSiteModal(s)}
-            onMoveSite={(siteId, targetColId) => {
-              moveSite(siteId, targetColId);
-              setMenu(null);
-            }}
-            onRemoveSite={(s) => removeSite(s)}
-            onGoToDashboard={() => {
-              setActive(null);
-              setMenu(null);
-            }}
-            onNewCollection={() => openCollectionModal()}
-            onOpenSettings={() => {
-              setModal('settings');
-              setMenu(null);
-            }}
-          />
         )}
         <DragOverlay
           dropAnimation={{
@@ -1556,12 +1602,115 @@ function App() {
             easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
           }}
         >
-          {draggedSite ? <SiteDragPreview site={draggedSite} /> : null}
+          {draggedSite ? (
+            <SiteDragPreview site={draggedSite} />
+          ) : draggedCollection ? (
+            <button
+              type="button"
+              className={`collection-tab collection-drag-ghost ${active === draggedCollection.id ? 'selected' : ''}`}
+              style={
+                {
+                  width: dragGhostSize?.width,
+                  height: dragGhostSize?.height,
+                  pointerEvents: 'none',
+                  '--collection-tab-color': draggedCollection.color || DEFAULT_ACCENT,
+                  '--collection-name-font': draggedCollection.nameFont
+                    ? `'${draggedCollection.nameFont}', sans-serif`
+                    : draggedCollection.font
+                      ? `'${draggedCollection.font}', sans-serif'`
+                      : 'var(--ui-font)',
+                  '--collection-title-size': `${draggedCollection.titleFontSize ?? 16}px`,
+                } as React.CSSProperties
+              }
+              title={draggedCollection.name}
+              tabIndex={-1}
+            >
+              <span className="tab-name">{draggedCollection.name}</span>
+            </button>
+          ) : null}
         </DragOverlay>
         {helpOpen && <KeyboardHelp onClose={() => setHelpOpen(false)} />}
+        <MergeDialog />
       </main>
     </DndContext>
   );
 }
 
-export default App;
+// Admin dashboard is reachable at /admin, #/admin, or ?view=admin (same
+// entry points as V1). It manages global site defaults via the admin-*
+// edge functions; regular users just consume the public site config.
+function isAdminRoute() {
+  return (
+    window.location.pathname.startsWith('/admin') ||
+    window.location.hash.startsWith('#/admin') ||
+    new URLSearchParams(window.location.search).get('view') === 'admin'
+  );
+}
+
+// Password-reset landing: our resetPasswordForEmail redirectTo carries
+// ?view=reset-password; Supabase may also deliver tokens as #type=recovery.
+function isResetRoute() {
+  return (
+    new URLSearchParams(window.location.search).get('view') === 'reset-password' ||
+    window.location.hash.includes('type=recovery')
+  );
+}
+
+export default function AppRoot() {
+  const [adminOpen, setAdminOpen] = useState(isAdminRoute);
+  const [resetOpen, setResetOpen] = useState(isResetRoute);
+
+  useEffect(() => {
+    const onNav = () => {
+      setAdminOpen(isAdminRoute());
+      setResetOpen(isResetRoute());
+    };
+    window.addEventListener('popstate', onNav);
+    window.addEventListener('hashchange', onNav);
+    return () => {
+      window.removeEventListener('popstate', onNav);
+      window.removeEventListener('hashchange', onNav);
+    };
+  }, []);
+
+  if (resetOpen) {
+    return (
+      <AuthProvider>
+        <ResetPasswordScreen />
+      </AuthProvider>
+    );
+  }
+
+  if (adminOpen) {
+    return (
+      <AdminPage
+        onExit={() => {
+          setAdminOpen(false);
+          if (window.location.pathname.startsWith('/admin')) {
+            window.history.pushState({}, '', '/');
+          } else if (window.location.hash.startsWith('#/admin')) {
+            window.location.hash = '';
+          } else {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('view');
+            window.history.replaceState({}, '', url);
+          }
+        }}
+      />
+    );
+  }
+
+  return (
+    <ContextMenuProvider>
+      <ConfirmProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <WorkspaceProvider>
+              <App />
+            </WorkspaceProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </ConfirmProvider>
+    </ContextMenuProvider>
+  );
+}

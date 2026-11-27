@@ -1,0 +1,609 @@
+import { db, membershipKey, widgetDataKey, kvGet } from './db';
+import { queueMutation } from '../sync-engine/engine';
+import { nowIso, uuid } from '../../shared/utilities/core';
+import type {
+  Bookmark,
+  Collection,
+  ImageRef,
+  List,
+  ListItem,
+  Theme,
+  UserSettings,
+  Widget,
+} from '../../shared/types/domain';
+
+// Write helpers: every mutation writes the local store first (local-first),
+// then enqueues a sync mutation when the user is authenticated. Anonymous
+// users stay local-only (spec §2.1).
+
+async function isAuthenticated(): Promise<boolean> {
+  return Boolean(await kvGet<string>('authUserId'));
+}
+
+function img(v: ImageRef | undefined) {
+  return v ?? null;
+}
+
+// Server-side collection upserts overwrite every column, so mutations must
+// always carry the full field set (spec §24).
+function collectionPayload(row: Collection) {
+  return {
+    name: row.name,
+    description: row.description,
+    color: row.color,
+    background: row.background,
+    font_family: row.fontFamily,
+    name_font_family: row.nameFontFamily,
+    card_font_family: row.cardFontFamily,
+    title_font_size: row.titleFontSize,
+    card_font_size: row.cardFontSize,
+    sort_order: row.sortOrder,
+    is_pinned: row.isPinned,
+    archived_at: row.archivedAt,
+  };
+}
+
+// ---- collections ----
+export async function saveCollection(input: Partial<Collection> & { name: string }, id?: string) {
+  const existing = id ? await db.collections.get(id) : undefined;
+  const now = nowIso();
+  const row: Collection = {
+    id: id ?? existing?.id ?? uuid(),
+    name: input.name,
+    description: input.description ?? existing?.description ?? null,
+    color: input.color ?? existing?.color ?? null,
+    background: img(input.background ?? existing?.background),
+    fontFamily: input.fontFamily ?? existing?.fontFamily ?? null,
+    nameFontFamily: input.nameFontFamily ?? existing?.nameFontFamily ?? null,
+    cardFontFamily: input.cardFontFamily ?? existing?.cardFontFamily ?? null,
+    titleFontSize: input.titleFontSize ?? existing?.titleFontSize ?? null,
+    cardFontSize: input.cardFontSize ?? existing?.cardFontSize ?? null,
+    sortOrder: input.sortOrder ?? existing?.sortOrder ?? 0,
+    isPinned: input.isPinned ?? existing?.isPinned ?? false,
+    archivedAt: input.archivedAt ?? existing?.archivedAt ?? null,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await db.collections.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'collection',
+      entityId: row.id,
+      op: existing ? 'update' : 'insert',
+      data: collectionPayload(row),
+    });
+  }
+  return row;
+}
+
+/** Persist a new collection order (e.g. tab drag). Normalizes sortOrder to
+ *  0..n-1 across the given id sequence. */
+export async function reorderCollections(orderedIds: string[]) {
+  const authed = await isAuthenticated();
+  for (let i = 0; i < orderedIds.length; i++) {
+    const row = await db.collections.get(orderedIds[i]);
+    if (!row || row.deletedAt || row.sortOrder === i) continue;
+    const updated = { ...row, sortOrder: i, updatedAt: nowIso() };
+    await db.collections.put(updated);
+    if (authed) {
+      await queueMutation({
+        mutationId: uuid(),
+        entityType: 'collection',
+        entityId: row.id,
+        op: 'update',
+        data: collectionPayload(updated),
+      });
+    }
+  }
+}
+
+export async function deleteCollection(id: string) {
+  const now = nowIso();
+  await db.collections.update(id, { deletedAt: now, updatedAt: now });
+  await db.memberships.where('collectionId').equals(id).modify({ deletedAt: now });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'collection',
+      entityId: id,
+      op: 'delete',
+      data: {},
+    });
+    const members = await db.memberships.where('collectionId').equals(id).toArray();
+    for (const m of members) {
+      await queueMutation({
+        mutationId: uuid(),
+        entityType: 'membership',
+        entityId: m.bookmarkId,
+        op: 'delete',
+        data: { collection_id: id },
+      });
+    }
+  }
+}
+
+// ---- bookmarks ----
+export async function saveBookmark(
+  input: Partial<Bookmark> & { name: string; url: string },
+  id?: string
+) {
+  const existing = id ? await db.bookmarks.get(id) : undefined;
+  const now = nowIso();
+  const row: Bookmark = {
+    id: id ?? existing?.id ?? uuid(),
+    name: input.name,
+    url: input.url,
+    description: input.description ?? existing?.description ?? null,
+    notes: input.notes ?? existing?.notes ?? null,
+    icon: img(input.icon ?? existing?.icon),
+    thumbnail: img(input.thumbnail ?? existing?.thumbnail),
+    tags: input.tags ?? existing?.tags ?? [],
+    metadata: input.metadata ?? existing?.metadata ?? {},
+    archivedAt: input.archivedAt ?? existing?.archivedAt ?? null,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await db.bookmarks.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'bookmark',
+      entityId: row.id,
+      op: existing ? 'update' : 'insert',
+      data: {
+        name: row.name,
+        url: row.url,
+        description: row.description,
+        notes: row.notes,
+        icon: row.icon,
+        thumbnail: row.thumbnail,
+        tags: row.tags,
+        metadata: row.metadata,
+        archived_at: row.archivedAt,
+      },
+    });
+  }
+  return row;
+}
+
+export async function deleteBookmark(id: string) {
+  const now = nowIso();
+  await db.bookmarks.update(id, { deletedAt: now, updatedAt: now });
+  await db.memberships.where('bookmarkId').equals(id).modify({ deletedAt: now });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'bookmark',
+      entityId: id,
+      op: 'delete',
+      data: {},
+    });
+  }
+}
+
+// ---- membership (bookmark <-> collection) ----
+export async function addToCollection(
+  bookmarkId: string,
+  collectionId: string,
+  sortOrder?: number
+) {
+  const now = nowIso();
+  const key = membershipKey(collectionId, bookmarkId);
+  const existing = await db.memberships.get(key);
+  // New memberships append after the current last item unless an explicit
+  // position is given; existing memberships keep their slot.
+  let order = existing?.sortOrder;
+  if (order === undefined) {
+    if (sortOrder !== undefined) {
+      order = sortOrder;
+    } else {
+      const siblings = await db.memberships.where('collectionId').equals(collectionId).toArray();
+      order = siblings.reduce((max, m) => Math.max(max, m.sortOrder), -1) + 1;
+    }
+  }
+  await db.memberships.put({
+    key,
+    collectionId,
+    bookmarkId,
+    sortOrder: order,
+    isPinned: existing?.isPinned ?? false,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+  });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'membership',
+      entityId: bookmarkId,
+      op: 'upsert',
+      data: {
+        collection_id: collectionId,
+        sort_order: order,
+        is_pinned: existing?.isPinned ?? false,
+      },
+    });
+  }
+}
+
+export async function removeFromCollection(bookmarkId: string, collectionId: string) {
+  const key = membershipKey(collectionId, bookmarkId);
+  await db.memberships.delete(key);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'membership',
+      entityId: bookmarkId,
+      op: 'delete',
+      data: { collection_id: collectionId },
+    });
+  }
+}
+
+/** Persist a new site order within a collection (card drag). Normalizes
+ *  membership sortOrder to the given bookmark id sequence. */
+export async function reorderCollectionBookmarks(
+  collectionId: string,
+  orderedBookmarkIds: string[]
+) {
+  const authed = await isAuthenticated();
+  for (let i = 0; i < orderedBookmarkIds.length; i++) {
+    const bookmarkId = orderedBookmarkIds[i];
+    const key = membershipKey(collectionId, bookmarkId);
+    const existing = await db.memberships.get(key);
+    if (!existing || existing.deletedAt || existing.sortOrder === i) continue;
+    const updated = { ...existing, sortOrder: i, updatedAt: nowIso() };
+    await db.memberships.put(updated);
+    if (authed) {
+      await queueMutation({
+        mutationId: uuid(),
+        entityType: 'membership',
+        entityId: bookmarkId,
+        op: 'update',
+        data: {
+          collection_id: collectionId,
+          sort_order: i,
+          is_pinned: updated.isPinned,
+        },
+      });
+    }
+  }
+}
+
+export async function setMembershipState(
+  bookmarkId: string,
+  collectionId: string,
+  patch: { sortOrder?: number; isPinned?: boolean }
+) {
+  const key = membershipKey(collectionId, bookmarkId);
+  const existing = await db.memberships.get(key);
+  if (!existing) return;
+  const updated = {
+    ...existing,
+    sortOrder: patch.sortOrder ?? existing.sortOrder,
+    isPinned: patch.isPinned ?? existing.isPinned,
+    updatedAt: nowIso(),
+  };
+  await db.memberships.put(updated);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'membership',
+      entityId: bookmarkId,
+      op: 'update',
+      data: {
+        collection_id: collectionId,
+        sort_order: updated.sortOrder,
+        is_pinned: updated.isPinned,
+      },
+    });
+  }
+}
+
+// ---- widgets ----
+export async function saveWidget(input: Partial<Widget>, id?: string) {
+  const existing = id ? await db.widgets.get(id) : undefined;
+  const now = nowIso();
+  const row: Widget = {
+    id: id ?? existing?.id ?? uuid(),
+    widgetType: input.widgetType ?? existing?.widgetType ?? 'notes',
+    x: input.x ?? existing?.x ?? 40,
+    y: input.y ?? existing?.y ?? 40,
+    width: input.width ?? existing?.width ?? 240,
+    height: input.height ?? existing?.height ?? 170,
+    sortOrder: input.sortOrder ?? existing?.sortOrder ?? 0,
+    isLocked: input.isLocked ?? existing?.isLocked ?? false,
+    layout: input.layout ?? existing?.layout ?? {},
+    config: input.config ?? existing?.config ?? {},
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await db.widgets.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'widget',
+      entityId: row.id,
+      op: existing ? 'update' : 'insert',
+      data: {
+        widget_type: row.widgetType,
+        x: row.x,
+        y: row.y,
+        width: row.width,
+        height: row.height,
+        sort_order: row.sortOrder,
+        is_locked: row.isLocked,
+        layout: row.layout,
+        config: row.config,
+      },
+    });
+  }
+  return row;
+}
+
+export async function deleteWidget(id: string) {
+  const now = nowIso();
+  await db.widgets.update(id, { deletedAt: now, updatedAt: now });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'widget',
+      entityId: id,
+      op: 'delete',
+      data: {},
+    });
+  }
+}
+
+export async function saveWidgetData(
+  widgetId: string,
+  dataKey: string,
+  data: Record<string, unknown>
+) {
+  const key = widgetDataKey(widgetId, dataKey);
+  const existing = await db.widgetData.get(key);
+  await db.widgetData.put({
+    key,
+    widgetId,
+    dataKey,
+    dataVersion: (existing?.dataVersion ?? 0) + 1,
+    data,
+    updatedAt: nowIso(),
+  });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'widget_data',
+      entityId: widgetId,
+      op: 'upsert',
+      data: { data_key: dataKey, data_version: (existing?.dataVersion ?? 0) + 1, data },
+    });
+  }
+}
+
+// ---- lists ----
+export async function saveList(input: Partial<List> & { name: string }, id?: string) {
+  const existing = id ? await db.lists.get(id) : undefined;
+  const now = nowIso();
+  const row: List = {
+    id: id ?? existing?.id ?? uuid(),
+    name: input.name,
+    description: input.description ?? existing?.description ?? null,
+    config: input.config ?? existing?.config ?? {},
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await db.lists.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'list',
+      entityId: row.id,
+      op: existing ? 'update' : 'insert',
+      data: { name: row.name, description: row.description, config: row.config },
+    });
+  }
+  return row;
+}
+
+export async function deleteList(id: string) {
+  const now = nowIso();
+  await db.lists.update(id, { deletedAt: now, updatedAt: now });
+  await db.listItems.where('listId').equals(id).modify({ deletedAt: now });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'list',
+      entityId: id,
+      op: 'delete',
+      data: {},
+    });
+  }
+}
+
+export async function saveListItem(
+  input: Partial<ListItem> & { listId: string; title: string },
+  id?: string
+) {
+  const existing = id ? await db.listItems.get(id) : undefined;
+  const now = nowIso();
+  const row: ListItem = {
+    id: id ?? existing?.id ?? uuid(),
+    listId: input.listId,
+    bookmarkId: input.bookmarkId ?? existing?.bookmarkId ?? null,
+    url: input.url ?? existing?.url ?? null,
+    title: input.title,
+    description: input.description ?? existing?.description ?? null,
+    metadata: input.metadata ?? existing?.metadata ?? {},
+    sortOrder: input.sortOrder ?? existing?.sortOrder ?? 0,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await db.listItems.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'list_item',
+      entityId: row.id,
+      op: existing ? 'update' : 'insert',
+      data: {
+        list_id: row.listId,
+        bookmark_id: row.bookmarkId,
+        url: row.url,
+        title: row.title,
+        description: row.description,
+        metadata: row.metadata,
+        sort_order: row.sortOrder,
+      },
+    });
+  }
+  return row;
+}
+
+export async function deleteListItem(id: string) {
+  const now = nowIso();
+  await db.listItems.update(id, { deletedAt: now, updatedAt: now });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'list_item',
+      entityId: id,
+      op: 'delete',
+      data: {},
+    });
+  }
+}
+
+// ---- themes ----
+export async function saveTheme(
+  input: { name: string; themeData: Record<string, unknown> },
+  id?: string
+) {
+  const existing = id ? await db.themes.get(id) : undefined;
+  const now = nowIso();
+  const row: Theme = {
+    id: id ?? existing?.id ?? uuid(),
+    name: input.name,
+    themeVersion: 1,
+    themeData: input.themeData,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await db.themes.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'theme',
+      entityId: row.id,
+      op: existing ? 'update' : 'insert',
+      data: { name: row.name, theme_version: row.themeVersion, theme_data: row.themeData },
+    });
+  }
+  return row;
+}
+
+export async function deleteTheme(id: string) {
+  const now = nowIso();
+  await db.themes.update(id, { deletedAt: now, updatedAt: now });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'theme',
+      entityId: id,
+      op: 'delete',
+      data: {},
+    });
+  }
+}
+
+// ---- settings ----
+export async function saveSettings(input: Partial<UserSettings>) {
+  const existing = await db.settings.get('self');
+  const row: UserSettings & { key: string } = {
+    key: 'self',
+    settingsVersion: (existing?.settingsVersion ?? 0) + 1 || 1,
+    accentColor: input.accentColor ?? existing?.accentColor ?? null,
+    backgroundMode: input.backgroundMode ?? existing?.backgroundMode ?? null,
+    backgroundColor1: input.backgroundColor1 ?? existing?.backgroundColor1 ?? null,
+    backgroundColor2: input.backgroundColor2 ?? existing?.backgroundColor2 ?? null,
+    backgroundImage: input.backgroundImage ?? existing?.backgroundImage ?? null,
+    fontFamily: input.fontFamily ?? existing?.fontFamily ?? null,
+    uiSize: input.uiSize ?? existing?.uiSize ?? null,
+    searchPosition: input.searchPosition ?? existing?.searchPosition ?? null,
+    wallpaperUrls: input.wallpaperUrls ?? existing?.wallpaperUrls ?? null,
+    locale: input.locale ?? existing?.locale ?? null,
+    timezone: input.timezone ?? existing?.timezone ?? null,
+    accessibility: input.accessibility ?? existing?.accessibility ?? {},
+    shortcuts: input.shortcuts ?? existing?.shortcuts ?? {},
+    updatedAt: nowIso(),
+  };
+  await db.settings.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'settings',
+      entityId: await authEntityId(),
+      op: 'upsert',
+      data: {
+        settings_version: row.settingsVersion,
+        accent_color: row.accentColor,
+        background_mode: row.backgroundMode,
+        background_color_1: row.backgroundColor1,
+        background_color_2: row.backgroundColor2,
+        background_image: row.backgroundImage,
+        font_family: row.fontFamily,
+        ui_size: row.uiSize,
+        search_position: row.searchPosition,
+        wallpaper_urls: row.wallpaperUrls,
+        locale: row.locale,
+        timezone: row.timezone,
+        accessibility: row.accessibility,
+        shortcuts: row.shortcuts,
+      },
+    });
+  }
+  return row;
+}
+
+async function authEntityId(): Promise<string> {
+  const id = await kvGet<string>('authUserId');
+  return id && id !== 'anonymous' ? id : '00000000-0000-0000-0000-000000000000';
+}
+
+// ---- profile ----
+export async function saveProfile(input: {
+  displayName?: string | null;
+  hideEmail?: boolean;
+  avatarAssetId?: string | null;
+}) {
+  const existing = await db.profile.get('self');
+  const row = {
+    key: 'self',
+    displayName: input.displayName ?? existing?.displayName ?? null,
+    hideEmail: input.hideEmail ?? existing?.hideEmail ?? false,
+    avatarAssetId: input.avatarAssetId ?? existing?.avatarAssetId ?? null,
+    updatedAt: nowIso(),
+  };
+  await db.profile.put(row);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'profile',
+      entityId: await authEntityId(),
+      op: 'upsert',
+      data: {
+        display_name: row.displayName,
+        hide_email: row.hideEmail,
+        avatar_asset_id: row.avatarAssetId,
+      },
+    });
+  }
+  return row;
+}
