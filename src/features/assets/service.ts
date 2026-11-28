@@ -84,9 +84,7 @@ export async function signedUrls(
   expiresIn = 3600
 ): Promise<Record<string, string>> {
   if (!supabase || !paths.length) return {};
-  const { data, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrls(paths, expiresIn);
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(paths, expiresIn);
   if (error || !data) return {};
   const out: Record<string, string> = {};
   for (const d of data) {

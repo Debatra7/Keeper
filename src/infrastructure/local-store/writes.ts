@@ -70,12 +70,9 @@ export async function saveCollection(input: Partial<Collection> & { name: string
     id: id ?? existing?.id ?? uuid(),
     name: input.name,
     description:
-      input.description === undefined
-        ? (existing?.description ?? null)
-        : input.description,
+      input.description === undefined ? (existing?.description ?? null) : input.description,
     color: pickString(input.color, existing?.color),
-    background:
-      input.background === undefined ? img(existing?.background) : img(input.background),
+    background: input.background === undefined ? img(existing?.background) : img(input.background),
     fontFamily: input.fontFamily === undefined ? (existing?.fontFamily ?? null) : input.fontFamily,
     nameFontFamily:
       input.nameFontFamily === undefined
@@ -86,13 +83,9 @@ export async function saveCollection(input: Partial<Collection> & { name: string
         ? (existing?.cardFontFamily ?? null)
         : input.cardFontFamily,
     titleFontSize:
-      input.titleFontSize === undefined
-        ? (existing?.titleFontSize ?? null)
-        : input.titleFontSize,
+      input.titleFontSize === undefined ? (existing?.titleFontSize ?? null) : input.titleFontSize,
     cardFontSize:
-      input.cardFontSize === undefined
-        ? (existing?.cardFontSize ?? null)
-        : input.cardFontSize,
+      input.cardFontSize === undefined ? (existing?.cardFontSize ?? null) : input.cardFontSize,
     sortOrder: input.sortOrder ?? existing?.sortOrder ?? 0,
     isPinned: input.isPinned ?? existing?.isPinned ?? false,
     archivedAt: input.archivedAt ?? existing?.archivedAt ?? null,
@@ -664,9 +657,7 @@ export async function saveSettings(input: Partial<UserSettings>) {
     locale: pickString(input.locale, existing?.locale),
     timezone: pickString(input.timezone, existing?.timezone),
     timeFormat:
-      input.timeFormat === undefined
-        ? (existing?.timeFormat ?? null)
-        : input.timeFormat || null,
+      input.timeFormat === undefined ? (existing?.timeFormat ?? null) : input.timeFormat || null,
     dateStyle:
       input.dateStyle === undefined ? (existing?.dateStyle ?? null) : input.dateStyle || null,
     accessibility: input.accessibility ?? existing?.accessibility ?? {},

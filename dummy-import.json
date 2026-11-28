@@ -91,9 +91,7 @@
       "name": "devtools site 1",
       "url": "https://example.com/devtools/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -101,9 +99,7 @@
       "name": "devtools site 2",
       "url": "https://example.com/devtools/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -111,9 +107,7 @@
       "name": "devtools site 3",
       "url": "https://example.com/devtools/3",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -121,9 +115,7 @@
       "name": "devtools site 4",
       "url": "https://example.com/devtools/4",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -131,9 +123,7 @@
       "name": "devtools site 5",
       "url": "https://example.com/devtools/5",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -141,9 +131,7 @@
       "name": "devtools site 6",
       "url": "https://example.com/devtools/6",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -151,9 +139,7 @@
       "name": "devtools site 7",
       "url": "https://example.com/devtools/7",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -161,9 +147,7 @@
       "name": "devtools site 8",
       "url": "https://example.com/devtools/8",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -171,9 +155,7 @@
       "name": "devtools site 9",
       "url": "https://example.com/devtools/9",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -181,9 +163,7 @@
       "name": "devtools site 10",
       "url": "https://example.com/devtools/10",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -191,9 +171,7 @@
       "name": "devtools site 11",
       "url": "https://example.com/devtools/11",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -201,9 +179,7 @@
       "name": "devtools site 12",
       "url": "https://example.com/devtools/12",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -211,9 +187,7 @@
       "name": "devtools site 13",
       "url": "https://example.com/devtools/13",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -221,9 +195,7 @@
       "name": "devtools site 14",
       "url": "https://example.com/devtools/14",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -231,9 +203,7 @@
       "name": "devtools site 15",
       "url": "https://example.com/devtools/15",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -241,9 +211,7 @@
       "name": "devtools site 16",
       "url": "https://example.com/devtools/16",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -251,9 +219,7 @@
       "name": "devtools site 17",
       "url": "https://example.com/devtools/17",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -261,9 +227,7 @@
       "name": "devtools site 18",
       "url": "https://example.com/devtools/18",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -271,9 +235,7 @@
       "name": "devtools site 19",
       "url": "https://example.com/devtools/19",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -281,9 +243,7 @@
       "name": "devtools site 20",
       "url": "https://example.com/devtools/20",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -291,9 +251,7 @@
       "name": "devtools site 21",
       "url": "https://example.com/devtools/21",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -301,9 +259,7 @@
       "name": "devtools site 22",
       "url": "https://example.com/devtools/22",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -311,9 +267,7 @@
       "name": "devtools site 23",
       "url": "https://example.com/devtools/23",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -321,9 +275,7 @@
       "name": "devtools site 24",
       "url": "https://example.com/devtools/24",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -331,9 +283,7 @@
       "name": "devtools site 25",
       "url": "https://example.com/devtools/25",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -341,9 +291,7 @@
       "name": "devtools site 26",
       "url": "https://example.com/devtools/26",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -351,9 +299,7 @@
       "name": "devtools site 27",
       "url": "https://example.com/devtools/27",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -361,9 +307,7 @@
       "name": "devtools site 28",
       "url": "https://example.com/devtools/28",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -371,9 +315,7 @@
       "name": "devtools site 29",
       "url": "https://example.com/devtools/29",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -381,9 +323,7 @@
       "name": "devtools site 30",
       "url": "https://example.com/devtools/30",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -391,9 +331,7 @@
       "name": "devtools site 31",
       "url": "https://example.com/devtools/31",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -401,9 +339,7 @@
       "name": "devtools site 32",
       "url": "https://example.com/devtools/32",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -411,9 +347,7 @@
       "name": "devtools site 33",
       "url": "https://example.com/devtools/33",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -421,9 +355,7 @@
       "name": "devtools site 34",
       "url": "https://example.com/devtools/34",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -431,9 +363,7 @@
       "name": "devtools site 35",
       "url": "https://example.com/devtools/35",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -441,9 +371,7 @@
       "name": "devtools site 36",
       "url": "https://example.com/devtools/36",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -451,9 +379,7 @@
       "name": "devtools site 37",
       "url": "https://example.com/devtools/37",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -461,9 +387,7 @@
       "name": "devtools site 38",
       "url": "https://example.com/devtools/38",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -471,9 +395,7 @@
       "name": "devtools site 39",
       "url": "https://example.com/devtools/39",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -481,9 +403,7 @@
       "name": "devtools site 40",
       "url": "https://example.com/devtools/40",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -491,9 +411,7 @@
       "name": "devtools site 41",
       "url": "https://example.com/devtools/41",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -501,9 +419,7 @@
       "name": "devtools site 42",
       "url": "https://example.com/devtools/42",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -511,9 +427,7 @@
       "name": "devtools site 43",
       "url": "https://example.com/devtools/43",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -521,9 +435,7 @@
       "name": "devtools site 44",
       "url": "https://example.com/devtools/44",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -531,9 +443,7 @@
       "name": "devtools site 45",
       "url": "https://example.com/devtools/45",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -541,9 +451,7 @@
       "name": "devtools site 46",
       "url": "https://example.com/devtools/46",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -551,9 +459,7 @@
       "name": "devtools site 47",
       "url": "https://example.com/devtools/47",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -561,9 +467,7 @@
       "name": "devtools site 48",
       "url": "https://example.com/devtools/48",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -571,9 +475,7 @@
       "name": "devtools site 49",
       "url": "https://example.com/devtools/49",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -581,9 +483,7 @@
       "name": "devtools site 50",
       "url": "https://example.com/devtools/50",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -591,9 +491,7 @@
       "name": "design site 1",
       "url": "https://example.com/design/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -601,9 +499,7 @@
       "name": "design site 2",
       "url": "https://example.com/design/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -611,9 +507,7 @@
       "name": "design site 3",
       "url": "https://example.com/design/3",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -621,9 +515,7 @@
       "name": "design site 4",
       "url": "https://example.com/design/4",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -631,9 +523,7 @@
       "name": "design site 5",
       "url": "https://example.com/design/5",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -641,9 +531,7 @@
       "name": "design site 6",
       "url": "https://example.com/design/6",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -651,9 +539,7 @@
       "name": "design site 7",
       "url": "https://example.com/design/7",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -661,9 +547,7 @@
       "name": "design site 8",
       "url": "https://example.com/design/8",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -671,9 +555,7 @@
       "name": "news site 1",
       "url": "https://example.com/news/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -681,9 +563,7 @@
       "name": "news site 2",
       "url": "https://example.com/news/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -691,9 +571,7 @@
       "name": "news site 3",
       "url": "https://example.com/news/3",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -701,9 +579,7 @@
       "name": "news site 4",
       "url": "https://example.com/news/4",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -711,9 +587,7 @@
       "name": "news site 5",
       "url": "https://example.com/news/5",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -721,9 +595,7 @@
       "name": "news site 6",
       "url": "https://example.com/news/6",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -731,9 +603,7 @@
       "name": "docs site 1",
       "url": "https://example.com/docs/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -741,9 +611,7 @@
       "name": "docs site 2",
       "url": "https://example.com/docs/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -751,9 +619,7 @@
       "name": "docs site 3",
       "url": "https://example.com/docs/3",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -761,9 +627,7 @@
       "name": "docs site 4",
       "url": "https://example.com/docs/4",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -771,9 +635,7 @@
       "name": "docs site 5",
       "url": "https://example.com/docs/5",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -781,9 +643,7 @@
       "name": "social site 1",
       "url": "https://example.com/social/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -791,9 +651,7 @@
       "name": "social site 2",
       "url": "https://example.com/social/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -801,9 +659,7 @@
       "name": "social site 3",
       "url": "https://example.com/social/3",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -811,9 +667,7 @@
       "name": "social site 4",
       "url": "https://example.com/social/4",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -821,9 +675,7 @@
       "name": "devops site 1",
       "url": "https://example.com/devops/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -831,9 +683,7 @@
       "name": "devops site 2",
       "url": "https://example.com/devops/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -841,9 +691,7 @@
       "name": "devops site 3",
       "url": "https://example.com/devops/3",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -851,9 +699,7 @@
       "name": "learning site 1",
       "url": "https://example.com/learning/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -861,9 +707,7 @@
       "name": "learning site 2",
       "url": "https://example.com/learning/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -871,9 +715,7 @@
       "name": "learning site 3",
       "url": "https://example.com/learning/3",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -881,9 +723,7 @@
       "name": "entertainment site 1",
       "url": "https://example.com/entertainment/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -891,9 +731,7 @@
       "name": "entertainment site 2",
       "url": "https://example.com/entertainment/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -901,9 +739,7 @@
       "name": "shopping site 1",
       "url": "https://example.com/shopping/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -911,9 +747,7 @@
       "name": "shopping site 2",
       "url": "https://example.com/shopping/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -921,9 +755,7 @@
       "name": "personal site 1",
       "url": "https://example.com/personal/1",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     },
     {
@@ -931,9 +763,7 @@
       "name": "personal site 2",
       "url": "https://example.com/personal/2",
       "description": "Dummy bookmark",
-      "tags": [
-        "dummy"
-      ],
+      "tags": ["dummy"],
       "metadata": {}
     }
   ],

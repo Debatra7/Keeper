@@ -64,9 +64,8 @@ export async function getLimits(isAnonymous: boolean): Promise<Limits> {
     const out = { ...base };
     for (const r of rows ?? []) {
       const lim = ENT_MAP[r.entitlement_key];
-      if (!lim) continue;
       const v = r.value ?? {};
-      if (typeof v.limit === 'number') (out as Record<string, unknown>)[lim] = v.limit;
+      if (lim && typeof v.limit === 'number') (out as Record<string, unknown>)[lim] = v.limit;
       if (typeof v.enabled === 'boolean') {
         if (r.entitlement_key === 'uploads') out.uploads = v.enabled;
         if (r.entitlement_key === 'checkpoints') out.checkpoints = v.enabled;

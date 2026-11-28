@@ -4,8 +4,9 @@ Spec: `Keeper_V2_Final_Specification.md` · Stages: §27 · Acceptance: §28
 
 Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
 
-> **Verification:** `npm run ci` is green — prettier, oxlint, tsc, 6/6 unit tests,
-> vite build all pass. Dev server smoke-tested (serves + transforms OK).
+> **Verification:** `npm run ci` is green — prettier, oxlint, tsc, 200/200
+> Vitest tests, vite build all pass. Dev server smoke-tested (serves +
+> transforms OK).
 
 ## Phase 0 — Foundation & tracking
 
@@ -715,8 +716,25 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       accepts `p_device_id` (legacy label+platform fallback kept), new
       `keeper_restore_device` respects the active-device entitlement limit, and
       execute grants are limited to authenticated users
-- [x] Verified with `npm run typecheck` and `npm run lint`; migration still
-      needs `npx supabase db push`
+- [x] Verified with `npm run typecheck`, `npm run lint`, `npm test`, and
+      `npm run build`; `20261129050000_keeper_device_control.sql` applied via
+      `npx supabase db push`
+
+## Vitest test suite (latest work)
+
+- [x] Replaced the bundled `node:test` runner (`scripts/test.mjs` +
+      `src/tests/core.test.ts`) with Vitest + Testing Library + jsdom +
+      fake-indexeddb; `npm test` is now `vitest run` with `test:watch` and
+      `test:coverage` scripts
+- [x] Added `vitest.config.ts` and `src/tests/setup.ts` (GSAP stubs,
+      matchMedia/ResizeObserver/scrollIntoView/createObjectURL shims, RTL
+      cleanup)
+- [x] Added 200 tests across unit, component, feature, and infrastructure
+      suites covering utilities, validation, widgets, import/export, merge,
+      notifications/activity/analytics, sync engine, writes, and overlays
+- [x] Fixed entitlement limit mapping to skip unknown entitlement keys safely
+- [x] Verified with `npm run lint`, `npm run typecheck`, `npm test` (200/200),
+      and `npm run build`
 
 ## Known gaps / next priorities
 

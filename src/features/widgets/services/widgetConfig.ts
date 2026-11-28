@@ -122,12 +122,7 @@ const CALENDAR_KEYS = new Set([
   'showTitle',
   'highlightToday',
 ]);
-const LIST_KEYS = new Set([
-  ...APPEARANCE_KEYS,
-  'maxItems',
-  'sortBy',
-  'showAddButton',
-]);
+const LIST_KEYS = new Set([...APPEARANCE_KEYS, 'maxItems', 'sortBy', 'showAddButton']);
 
 const APPEARANCE_DEFAULTS = { accentColor: null, fontSize: 'medium' };
 const CLOCK_DEFAULTS = {

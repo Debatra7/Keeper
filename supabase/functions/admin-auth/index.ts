@@ -70,7 +70,8 @@ Deno.serve(async (req: Request) => {
   // --- Read server-side secret (never sent to browser) ---
   // Trim: secrets pasted into dashboards/CLI sometimes pick up stray
   // whitespace or a trailing newline, which would break exact matching.
-  const configuredKey = Deno.env.get('ADMIN_KEY')
+  const configuredKey = Deno.env
+    .get('ADMIN_KEY')
     ?.trim()
     .replace(/^["']+|["']+$/g, '');
   if (!configuredKey) {

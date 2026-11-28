@@ -200,7 +200,7 @@
       "http://localhost:3000",
       "http://localhost:3000/?view=reset-password",
       "http://127.0.0.1:3000",
-      "http://127.0.0.1:3000/?view=reset-password"
+      "http://127.0.0.1:3000/?view=reset-password",
     ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
