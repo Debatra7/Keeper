@@ -39,6 +39,7 @@ import {
   uploadFavicon,
 } from '../service';
 import { parseGoogleFontLink, syncGoogleFontsToDocument } from '../fontUtils';
+import { Select } from '../../../shared/components/Select';
 import type { SiteConfig, SiteFontSize } from '../types';
 
 function SortableFontCard({ font, onRemove }: { font: string; onRemove: (f: string) => void }) {
@@ -462,20 +463,21 @@ export function AdminDashboard({ onExit }: { onExit: () => void }) {
               )}
               <div>
                 <label className="label-text">BACKGROUND MODE</label>
-                <select
-                  className="field settings-input"
+                <Select
                   value={config.defaultBackground}
-                  onChange={(e) =>
+                  onChange={(v) =>
                     setConfig({
                       ...config,
-                      defaultBackground: e.target.value as SiteConfig['defaultBackground'],
+                      defaultBackground: v as SiteConfig['defaultBackground'],
                     })
                   }
-                >
-                  <option value="solid">Solid color</option>
-                  <option value="gradient">Gradient blend</option>
-                  <option value="image">Wallpaper image</option>
-                </select>
+                  aria-label="Default background mode"
+                  options={[
+                    { value: 'solid', label: 'Solid color' },
+                    { value: 'gradient', label: 'Gradient blend' },
+                    { value: 'image', label: 'Wallpaper image' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -532,36 +534,26 @@ export function AdminDashboard({ onExit }: { onExit: () => void }) {
                 <label className="label-text flex items-center gap-1.5">
                   <Type size={13} /> DEFAULT FONT
                 </label>
-                <select
-                  className="field settings-input"
+                <Select
                   value={config.defaultFont}
-                  onChange={(e) => setConfig({ ...config, defaultFont: e.target.value })}
-                >
-                  {config.allowedFonts.map((font) => (
-                    <option key={font} value={font}>
-                      {font}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setConfig({ ...config, defaultFont: v })}
+                  aria-label="Default font"
+                  options={config.allowedFonts.map((font) => ({
+                    value: font,
+                    label: <span style={{ fontFamily: `'${font}', sans-serif` }}>{font}</span>,
+                  }))}
+                />
               </div>
               <div>
                 <label className="label-text">DEFAULT SIZE</label>
-                <select
-                  className="field settings-input"
-                  value={config.defaultFontSize}
-                  onChange={(e) =>
-                    setConfig({
-                      ...config,
-                      defaultFontSize: Number(e.target.value) as SiteFontSize,
-                    })
+                <Select
+                  value={String(config.defaultFontSize)}
+                  onChange={(v) =>
+                    setConfig({ ...config, defaultFontSize: Number(v) as SiteFontSize })
                   }
-                >
-                  {FONT_SIZES.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
+                  aria-label="Default font size"
+                  options={FONT_SIZES.map((s) => ({ value: String(s.value), label: s.label }))}
+                />
               </div>
             </div>
           </section>

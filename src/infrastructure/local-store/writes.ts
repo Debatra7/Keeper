@@ -1,6 +1,7 @@
-import { db, membershipKey, widgetDataKey, kvGet } from './db';
+import { db, membershipKey, widgetDataKey, kvGet, kvSet } from './db';
 import { queueMutation } from '../sync-engine/engine';
 import { nowIso, uuid } from '../../shared/utilities/core';
+import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
 import type {
   Bookmark,
   Collection,
@@ -17,12 +18,30 @@ import type {
 // users stay local-only (spec §2.1).
 
 async function isAuthenticated(): Promise<boolean> {
-  return Boolean(await kvGet<string>('authUserId'));
+  const id = await kvGet<string>('authUserId');
+  if (!id) {
+    // Signed-out writes to an account-owned workspace (synced cache) must not
+    // be flagged as anonymous data — only genuinely ownerless workspaces are.
+    const owner = await kvGet<string>(WORKSPACE_OWNER_KEY);
+    if (!owner || owner === 'anonymous') await kvSet(ANON_DATA_MARKER, true);
+  }
+  return Boolean(id);
 }
 
-function img(v: ImageRef | undefined) {
-  return v ?? null;
+function img(v: unknown): ImageRef {
+  if (v == null || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (o.type === 'url' && typeof o.url === 'string') return { type: 'url', url: o.url };
+  if (o.type === 'upload' && typeof o.asset_id === 'string') {
+    return { type: 'upload', asset_id: String(o.asset_id) };
+  }
+  return null;
 }
+
+const pickString = (next: string | null | undefined, prev: string | null | undefined) =>
+  next === undefined ? (prev ?? null) : next || null;
+const pickValue = <T>(next: T | null | undefined, prev: T | null | undefined): T | null =>
+  next === undefined ? (prev ?? null) : next;
 
 // Server-side collection upserts overwrite every column, so mutations must
 // always carry the full field set (spec §24).
@@ -50,14 +69,30 @@ export async function saveCollection(input: Partial<Collection> & { name: string
   const row: Collection = {
     id: id ?? existing?.id ?? uuid(),
     name: input.name,
-    description: input.description ?? existing?.description ?? null,
-    color: input.color ?? existing?.color ?? null,
-    background: img(input.background ?? existing?.background),
-    fontFamily: input.fontFamily ?? existing?.fontFamily ?? null,
-    nameFontFamily: input.nameFontFamily ?? existing?.nameFontFamily ?? null,
-    cardFontFamily: input.cardFontFamily ?? existing?.cardFontFamily ?? null,
-    titleFontSize: input.titleFontSize ?? existing?.titleFontSize ?? null,
-    cardFontSize: input.cardFontSize ?? existing?.cardFontSize ?? null,
+    description:
+      input.description === undefined
+        ? (existing?.description ?? null)
+        : input.description,
+    color: pickString(input.color, existing?.color),
+    background:
+      input.background === undefined ? img(existing?.background) : img(input.background),
+    fontFamily: input.fontFamily === undefined ? (existing?.fontFamily ?? null) : input.fontFamily,
+    nameFontFamily:
+      input.nameFontFamily === undefined
+        ? (existing?.nameFontFamily ?? null)
+        : input.nameFontFamily,
+    cardFontFamily:
+      input.cardFontFamily === undefined
+        ? (existing?.cardFontFamily ?? null)
+        : input.cardFontFamily,
+    titleFontSize:
+      input.titleFontSize === undefined
+        ? (existing?.titleFontSize ?? null)
+        : input.titleFontSize,
+    cardFontSize:
+      input.cardFontSize === undefined
+        ? (existing?.cardFontSize ?? null)
+        : input.cardFontSize,
     sortOrder: input.sortOrder ?? existing?.sortOrder ?? 0,
     isPinned: input.isPinned ?? existing?.isPinned ?? false,
     archivedAt: input.archivedAt ?? existing?.archivedAt ?? null,
@@ -101,6 +136,7 @@ export async function reorderCollections(orderedIds: string[]) {
 
 export async function deleteCollection(id: string) {
   const now = nowIso();
+  const members = await db.memberships.where('collectionId').equals(id).toArray();
   await db.collections.update(id, { deletedAt: now, updatedAt: now });
   await db.memberships.where('collectionId').equals(id).modify({ deletedAt: now });
   if (await isAuthenticated()) {
@@ -111,8 +147,8 @@ export async function deleteCollection(id: string) {
       op: 'delete',
       data: {},
     });
-    const members = await db.memberships.where('collectionId').equals(id).toArray();
     for (const m of members) {
+      if (m.deletedAt) continue;
       await queueMutation({
         mutationId: uuid(),
         entityType: 'membership',
@@ -173,6 +209,15 @@ export async function deleteBookmark(id: string) {
   const now = nowIso();
   await db.bookmarks.update(id, { deletedAt: now, updatedAt: now });
   await db.memberships.where('bookmarkId').equals(id).modify({ deletedAt: now });
+  const items = await db.listItems.where('bookmarkId').equals(id).toArray();
+  for (const item of items) {
+    if (item.deletedAt) continue;
+    if (item.url) {
+      await db.listItems.update(item.id, { bookmarkId: null, updatedAt: now });
+    } else {
+      await db.listItems.update(item.id, { deletedAt: now, updatedAt: now });
+    }
+  }
   if (await isAuthenticated()) {
     await queueMutation({
       mutationId: uuid(),
@@ -181,6 +226,34 @@ export async function deleteBookmark(id: string) {
       op: 'delete',
       data: {},
     });
+    for (const item of items) {
+      if (item.deletedAt) continue;
+      if (item.url) {
+        await queueMutation({
+          mutationId: uuid(),
+          entityType: 'list_item',
+          entityId: item.id,
+          op: 'update',
+          data: {
+            list_id: item.listId,
+            bookmark_id: null,
+            url: item.url,
+            title: item.title,
+            description: item.description,
+            metadata: item.metadata,
+            sort_order: item.sortOrder,
+          },
+        });
+      } else {
+        await queueMutation({
+          mutationId: uuid(),
+          entityType: 'list_item',
+          entityId: item.id,
+          op: 'delete',
+          data: {},
+        });
+      }
+    }
   }
 }
 
@@ -231,7 +304,11 @@ export async function addToCollection(
 
 export async function removeFromCollection(bookmarkId: string, collectionId: string) {
   const key = membershipKey(collectionId, bookmarkId);
-  await db.memberships.delete(key);
+  const now = nowIso();
+  const existing = await db.memberships.get(key);
+  if (existing && !existing.deletedAt) {
+    await db.memberships.update(key, { deletedAt: now, updatedAt: now });
+  }
   if (await isAuthenticated()) {
     await queueMutation({
       mutationId: uuid(),
@@ -347,6 +424,7 @@ export async function saveWidget(input: Partial<Widget>, id?: string) {
 
 export async function deleteWidget(id: string) {
   const now = nowIso();
+  const dataRows = await db.widgetData.where('widgetId').equals(id).toArray();
   await db.widgets.update(id, { deletedAt: now, updatedAt: now });
   if (await isAuthenticated()) {
     await queueMutation({
@@ -356,6 +434,15 @@ export async function deleteWidget(id: string) {
       op: 'delete',
       data: {},
     });
+    for (const row of dataRows) {
+      await queueMutation({
+        mutationId: uuid(),
+        entityType: 'widget_data',
+        entityId: id,
+        op: 'delete',
+        data: { data_key: row.dataKey },
+      });
+    }
   }
 }
 
@@ -413,6 +500,11 @@ export async function saveList(input: Partial<List> & { name: string }, id?: str
 
 export async function deleteList(id: string) {
   const now = nowIso();
+  const items = await db.listItems
+    .where('listId')
+    .equals(id)
+    .filter((i) => !i.deletedAt)
+    .toArray();
   await db.lists.update(id, { deletedAt: now, updatedAt: now });
   await db.listItems.where('listId').equals(id).modify({ deletedAt: now });
   if (await isAuthenticated()) {
@@ -423,6 +515,15 @@ export async function deleteList(id: string) {
       op: 'delete',
       data: {},
     });
+    for (const item of items) {
+      await queueMutation({
+        mutationId: uuid(),
+        entityType: 'list_item',
+        entityId: item.id,
+        op: 'delete',
+        data: {},
+      });
+    }
   }
 }
 
@@ -435,8 +536,9 @@ export async function saveListItem(
   const row: ListItem = {
     id: id ?? existing?.id ?? uuid(),
     listId: input.listId,
-    bookmarkId: input.bookmarkId ?? existing?.bookmarkId ?? null,
-    url: input.url ?? existing?.url ?? null,
+    bookmarkId:
+      input.bookmarkId === undefined ? (existing?.bookmarkId ?? null) : input.bookmarkId || null,
+    url: input.url === undefined ? (existing?.url ?? null) : input.url || null,
     title: input.title,
     description: input.description ?? existing?.description ?? null,
     metadata: input.metadata ?? existing?.metadata ?? {},
@@ -445,6 +547,9 @@ export async function saveListItem(
     updatedAt: now,
     deletedAt: null,
   };
+  if (!row.bookmarkId && !row.url) {
+    throw new Error('List items need a bookmark reference or a URL');
+  }
   await db.listItems.put(row);
   if (await isAuthenticated()) {
     await queueMutation({
@@ -529,17 +634,26 @@ export async function saveSettings(input: Partial<UserSettings>) {
   const row: UserSettings & { key: string } = {
     key: 'self',
     settingsVersion: (existing?.settingsVersion ?? 0) + 1 || 1,
-    accentColor: input.accentColor ?? existing?.accentColor ?? null,
-    backgroundMode: input.backgroundMode ?? existing?.backgroundMode ?? null,
-    backgroundColor1: input.backgroundColor1 ?? existing?.backgroundColor1 ?? null,
-    backgroundColor2: input.backgroundColor2 ?? existing?.backgroundColor2 ?? null,
-    backgroundImage: input.backgroundImage ?? existing?.backgroundImage ?? null,
-    fontFamily: input.fontFamily ?? existing?.fontFamily ?? null,
-    uiSize: input.uiSize ?? existing?.uiSize ?? null,
-    searchPosition: input.searchPosition ?? existing?.searchPosition ?? null,
-    wallpaperUrls: input.wallpaperUrls ?? existing?.wallpaperUrls ?? null,
-    locale: input.locale ?? existing?.locale ?? null,
-    timezone: input.timezone ?? existing?.timezone ?? null,
+    accentColor: pickString(input.accentColor, existing?.accentColor),
+    backgroundMode: pickValue(input.backgroundMode, existing?.backgroundMode),
+    backgroundColor1: pickString(input.backgroundColor1, existing?.backgroundColor1),
+    backgroundColor2: pickString(input.backgroundColor2, existing?.backgroundColor2),
+    backgroundImage:
+      input.backgroundImage === undefined
+        ? img(existing?.backgroundImage)
+        : img(input.backgroundImage),
+    fontFamily: pickString(input.fontFamily, existing?.fontFamily),
+    uiSize: pickValue(input.uiSize, existing?.uiSize),
+    searchPosition: pickValue(input.searchPosition, existing?.searchPosition),
+    wallpaperUrls: pickValue(input.wallpaperUrls, existing?.wallpaperUrls),
+    locale: pickString(input.locale, existing?.locale),
+    timezone: pickString(input.timezone, existing?.timezone),
+    timeFormat:
+      input.timeFormat === undefined
+        ? (existing?.timeFormat ?? null)
+        : input.timeFormat || null,
+    dateStyle:
+      input.dateStyle === undefined ? (existing?.dateStyle ?? null) : input.dateStyle || null,
     accessibility: input.accessibility ?? existing?.accessibility ?? {},
     shortcuts: input.shortcuts ?? existing?.shortcuts ?? {},
     updatedAt: nowIso(),
@@ -564,6 +678,8 @@ export async function saveSettings(input: Partial<UserSettings>) {
         wallpaper_urls: row.wallpaperUrls,
         locale: row.locale,
         timezone: row.timezone,
+        time_format: row.timeFormat,
+        date_style: row.dateStyle,
         accessibility: row.accessibility,
         shortcuts: row.shortcuts,
       },
@@ -586,9 +702,9 @@ export async function saveProfile(input: {
   const existing = await db.profile.get('self');
   const row = {
     key: 'self',
-    displayName: input.displayName ?? existing?.displayName ?? null,
+    displayName: pickString(input.displayName, existing?.displayName),
     hideEmail: input.hideEmail ?? existing?.hideEmail ?? false,
-    avatarAssetId: input.avatarAssetId ?? existing?.avatarAssetId ?? null,
+    avatarAssetId: pickString(input.avatarAssetId, existing?.avatarAssetId),
     updatedAt: nowIso(),
   };
   await db.profile.put(row);

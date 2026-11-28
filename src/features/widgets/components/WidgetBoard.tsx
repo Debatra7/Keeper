@@ -7,11 +7,13 @@ import {
   saveWidgetData,
 } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
+import { Select, dropdownMenuSurfaceClass } from '../../../shared/components/Select';
 import { canCreate } from '../../entitlements/service';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import type { Widget } from '../../../shared/types/domain';
 import { Plus, Trash2, Lock, Unlock, GripVertical } from 'lucide-react';
 import { clamp, cn } from '../../../shared/utilities/core';
+import { useFormatters } from '../../../shared/utilities/region';
 
 // Freeform widget board (spec §7): drag to move, corner handle to resize,
 // lock toggle, z-order by sort_order. Layout/config persisted per widget.
@@ -24,11 +26,41 @@ export function WidgetBoard() {
     []
   );
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(
     null
   );
 
+  // Dismiss the widget-type menu on outside pointer-down or Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [menuOpen]);
+
   const addWidget = async (type: Widget['widgetType']) => {
+    if (
+      (type === 'clock' || type === 'calendar') &&
+      (widgets ?? []).some((w) => w.widgetType === type)
+    ) {
+      setMenuOpen(false);
+      return;
+    }
     const check = await canCreate('widgets', isAnonymous);
     if (!check.ok) {
       toast('warning', `${check.reason}. Sign in to add more widgets.`);
@@ -74,21 +106,38 @@ export function WidgetBoard() {
         </div>
       )}
 
-      <div className="absolute bottom-4 right-4">
-        <button className="btn primary !rounded-full !px-4" onClick={() => setMenuOpen((v) => !v)}>
+      <div className="absolute bottom-4 right-4" ref={menuWrapRef}>
+        <button
+          className="btn primary !rounded-full !px-4"
+          onClick={() => setMenuOpen((v) => !v)}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+        >
           <Plus size={16} /> Widget
         </button>
         {menuOpen && (
-          <div className="panel absolute bottom-12 right-0 w-44 p-1.5">
-            {(['clock', 'calendar', 'list', 'notes', 'countdown'] as const).map((t) => (
-              <button
-                key={t}
-                className="collection-tab !py-2 capitalize"
-                onClick={() => void addWidget(t)}
-              >
-                {t}
-              </button>
-            ))}
+          <div
+            role="menu"
+            aria-label="Widget type"
+            className={`absolute bottom-12 right-0 z-10 w-44 p-1 ${dropdownMenuSurfaceClass}`}
+          >
+            {(['clock', 'calendar', 'list', 'notes', 'countdown'] as const)
+              .filter(
+                (t) =>
+                  (t !== 'clock' && t !== 'calendar') ||
+                  !(widgets ?? []).some((w) => w.widgetType === t)
+              )
+              .map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-[12.5px] capitalize text-[var(--text)] transition-colors hover:bg-white/[0.06]"
+                  onClick={() => void addWidget(t)}
+                >
+                  {t}
+                </button>
+              ))}
           </div>
         )}
       </div>
@@ -280,6 +329,7 @@ function WidgetContent({ widget: w }: { widget: Widget }) {
 }
 
 function ClockWidget() {
+  const fmt = useFormatters();
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -287,28 +337,28 @@ function ClockWidget() {
   }, []);
   return (
     <div className="flex h-full flex-col justify-center">
-      <div className="text-[26px] font-medium leading-none tracking-tight">
-        {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-      </div>
+      <div className="text-[26px] font-medium leading-none tracking-tight">{fmt.time(now)}</div>
       <div className="mt-1 text-[11px] text-[var(--muted)]">
-        {now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
+        {fmt.format(now, { weekday: 'long', month: 'long', day: 'numeric' })}
       </div>
     </div>
   );
 }
 
 function CalendarWidget() {
+  const fmt = useFormatters();
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const first = new Date(year, month, 1);
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const offset = (first.getDay() + 6) % 7; // Monday start
+  const parts = fmt.zonedParts(now);
+  const year = parts.year;
+  const month = parts.month - 1;
+  const first = new Date(Date.UTC(year, month, 1));
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const offset = (first.getUTCDay() + 6) % 7; // Monday start
   const cells: (number | null)[] = [
     ...Array.from({ length: offset }, () => null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
-  const title = now.toLocaleDateString([], { month: 'long', year: 'numeric' });
+  const title = fmt.format(now, { month: 'long', year: 'numeric' });
   return (
     <div className="flex h-full flex-col">
       <div className="mb-2 text-[12px] font-semibold">{title}</div>
@@ -323,7 +373,7 @@ function CalendarWidget() {
             key={i}
             className={cn(
               'grid place-items-center rounded py-0.5',
-              d === now.getDate()
+              d === parts.day
                 ? 'bg-[var(--accent)] font-bold text-[#101116]'
                 : 'text-[var(--text)]'
             )}
@@ -371,21 +421,18 @@ function ListWidget({ widget: w }: { widget: Widget }) {
   const activeId = listId || lists?.[0]?.id || '';
   return (
     <div className="flex h-full flex-col">
-      <select
-        className="mb-2 w-full rounded-md border border-[var(--line)] bg-transparent px-2 py-1 text-[12px]"
+      <Select
+        size="sm"
+        className="mb-2"
         value={activeId}
-        onChange={(e) => {
-          setListId(e.target.value);
-          void saveWidget({ config: { ...w.config, listId: e.target.value } }, w.id);
+        placeholder="No lists yet"
+        aria-label="Choose list"
+        onChange={(v) => {
+          setListId(v);
+          void saveWidget({ config: { ...w.config, listId: v } }, w.id);
         }}
-      >
-        {(lists ?? []).map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
-        {(lists ?? []).length === 0 && <option value="">No lists yet</option>}
-      </select>
+        options={(lists ?? []).map((l) => ({ value: l.id, label: l.name }))}
+      />
       <ul className="flex-1 space-y-1 overflow-y-auto text-[12px]">
         {(items ?? []).map((i) => (
           <li key={i.id} className="truncate">
@@ -407,6 +454,7 @@ function ListWidget({ widget: w }: { widget: Widget }) {
 }
 
 function CountdownWidget({ widget: w }: { widget: Widget }) {
+  const fmt = useFormatters();
   const target = String(w.config?.target ?? '');
   const [date, setDate] = useState(target);
   const [now, setNow] = useState(Date.now());
@@ -431,7 +479,7 @@ function CountdownWidget({ widget: w }: { widget: Widget }) {
         {days === null ? '—' : days >= 0 ? `${days}d` : `${-days}d ago`}
       </div>
       <div className="text-[10px] text-[var(--muted)]">
-        {target ? new Date(target).toLocaleDateString() : 'pick a date'}
+        {target ? fmt.date(target) : 'pick a date'}
       </div>
     </div>
   );

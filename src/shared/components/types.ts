@@ -3,6 +3,7 @@ export type Collection = {
   id: string;
   name: string;
   color: string;
+  background?: { type: 'url'; url: string } | { type: 'upload'; asset_id: string } | null;
   font?: string | null;
   nameFont?: string | null;
   titleFontSize?: number | null;

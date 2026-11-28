@@ -16,6 +16,7 @@ export function ColorPicker({
   label,
   fallbackColor = '#a8b5ff',
   allowNone = false,
+  systemDefault = false,
   presets,
 }: {
   value: string;
@@ -23,6 +24,9 @@ export function ColorPicker({
   label: string;
   fallbackColor?: string;
   allowNone?: boolean;
+  /** Render the empty selection as a "Default" swatch filled with the system
+   *  accent color (`var(--accent)`) instead of a ban icon. */
+  systemDefault?: boolean;
   presets?: string[];
 }) {
   const activePresets = presets ?? DEFAULT_COLOR_PRESETS;
@@ -41,6 +45,18 @@ export function ColorPicker({
 
   return (
     <div className="color-picker" role="group" aria-label={label}>
+      {systemDefault && (
+        <button
+          type="button"
+          className={`color-default ${!value ? 'chosen' : ''}`}
+          aria-label={`${label}: default (system accent)`}
+          aria-pressed={!value}
+          title="Default — system accent color"
+          onClick={() => onChange('')}
+        >
+          <Ban size={20} strokeWidth={2.25} aria-hidden="true" />
+        </button>
+      )}
       {allowNone && (
         <button
           type="button"

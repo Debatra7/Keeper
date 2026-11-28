@@ -1,10 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, kvSet } from '../../infrastructure/local-store/db';
+import { db, kvGet, kvSet } from '../../infrastructure/local-store/db';
 import { useAuth } from '../auth/AuthProvider';
 import { getLimits, shouldPromptLogin, type Limits } from '../entitlements/service';
-import { applyUserSettingsToDom } from '../settings/services/theme';
-import { ANON_DATA_MARKER } from '../../shared/constants/config';
+import {
+  applyUserSettingsToDom,
+  resolveBackgroundImageUrl,
+} from '../settings/services/theme';
+import { regionPrefsFromSettings, setRegionPrefs } from '../../shared/utilities/region';
+import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
 
 // Workspace shell state: navigation, live settings application, limits,
 // proactive anonymous login prompt (spec §2.1, §25).
@@ -51,9 +55,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const navigate = useCallback((v: View) => setView(v), []);
 
-  // apply theme/settings to CSS variables (spec §8)
+  // apply theme/settings to CSS variables (spec §8) and publish region
+  // preferences so every date/time in the app formats consistently.
+  // Uploaded wallpapers resolve to signed URLs asynchronously.
   useEffect(() => {
-    applyUserSettingsToDom(settings);
+    let cancelled = false;
+    void (async () => {
+      const bgUrl = await resolveBackgroundImageUrl(settings);
+      if (cancelled) return;
+      applyUserSettingsToDom(settings, bgUrl);
+      setRegionPrefs(regionPrefsFromSettings(settings));
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [settings]);
 
   const refreshLimits = useCallback(async () => {
@@ -71,17 +86,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [refreshLimits]);
 
-  // mark anonymous workspace so login flow knows a merge may be needed
+  // Mark genuinely anonymous local data for the login merge flow. Data whose
+  // owner is a known account is signed-out cache, not anonymous workspace.
   useEffect(() => {
     void (async () => {
-      if (isAnonymous) {
-        const counts = await Promise.all([
-          db.collections.count(),
-          db.bookmarks.count(),
-          db.widgets.count(),
-        ]);
-        if (counts.some((n) => n > 0)) await kvSet(ANON_DATA_MARKER, true);
-      }
+      if (!isAnonymous) return;
+      const owner = await kvGet<string>(WORKSPACE_OWNER_KEY);
+      if (owner && owner !== 'anonymous') return;
+      const counts = await Promise.all([
+        db.collections.count(),
+        db.bookmarks.count(),
+        db.widgets.count(),
+      ]);
+      if (counts.some((n) => n > 0)) await kvSet(ANON_DATA_MARKER, true);
     })();
   }, [isAnonymous]);
 

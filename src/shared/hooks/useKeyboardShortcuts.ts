@@ -34,7 +34,8 @@ export function readShortcutBindings(): Record<ShortcutAction, ShortcutBinding |
           ['ctrl', 'shift', 'alt'].every(
             (key) => typeof (value as unknown as Record<string, unknown>)[key] === 'boolean'
           );
-        const binding = valid ? (value as ShortcutBinding) : fallback;
+        const raw = valid ? (value as ShortcutBinding) : fallback;
+        const binding = raw && { ...raw, key: raw.key.toLowerCase() };
         const previous = PREVIOUS_DEFAULTS[action as ShortcutAction];
         const wasPreviousDefault = previous?.some((item) =>
           Object.keys(item).every(
@@ -59,7 +60,7 @@ export function saveShortcutBindings(
   } catch {
     /* Keep shortcut changes in this page session. */
   }
-  window.dispatchEvent(new Event(SHORTCUTS_CHANGE_EVENT));
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SHORTCUTS_CHANGE_EVENT));
 }
 
 /** Returns true when the event originates from a text-entry element. */
@@ -72,11 +73,38 @@ export interface ShortcutEvent {
   action: ShortcutAction;
 }
 
+export interface ShortcutKeyEvent {
+  key: string;
+  /** True when Ctrl (or ⌘ on macOS) is held. */
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+}
+
+/** Returns the action bound to the given key combo, or null when unbound. */
+export function findShortcutAction(
+  bindings: Record<ShortcutAction, ShortcutBinding | null>,
+  event: ShortcutKeyEvent
+): ShortcutAction | null {
+  const key = event.key.toLowerCase();
+  const match = (Object.entries(bindings) as [ShortcutAction, ShortcutBinding | null][]).find(
+    ([, binding]) =>
+      !!binding &&
+      binding.key.toLowerCase() === key &&
+      binding.ctrl === event.ctrl &&
+      binding.shift === event.shift &&
+      binding.alt === event.alt
+  );
+  return match ? match[0] : null;
+}
+
 interface Options {
-  /** Whether there is a collection currently active (affects add-site). */
-  hasActiveCollection: boolean;
   /** Called when a shortcut fires. */
   onShortcut: (event: ShortcutEvent) => void;
+  /** Actions allowed to fire even while a text field is focused — used so a
+   *  shortcut can dismiss the dialog it opened (e.g. add-site inside the
+   *  site modal). All other shortcuts stay suppressed while typing. */
+  allowWhileTyping?: (action: ShortcutAction) => boolean;
 }
 
 /**
@@ -84,7 +112,7 @@ interface Options {
  * Shortcuts use Ctrl (⌘ on macOS). Matching page-delivered events are
  * intercepted in capture phase; browser-reserved commands may preempt a page.
  */
-export function useKeyboardShortcuts({ hasActiveCollection, onShortcut }: Options) {
+export function useKeyboardShortcuts({ onShortcut, allowWhileTyping }: Options) {
   const handler = useCallback(
     (e: KeyboardEvent) => {
       if ((window as Window & { __keeperShortcutRecording?: boolean }).__keeperShortcutRecording)
@@ -92,28 +120,20 @@ export function useKeyboardShortcuts({ hasActiveCollection, onShortcut }: Option
       const typing = isTyping(e);
       const ctrl = e.ctrlKey || e.metaKey;
       if (!ctrl && !e.altKey) return;
-      const key = e.key.toLowerCase();
       const bindings = readShortcutBindings();
-      const match = (Object.entries(bindings) as [ShortcutAction, ShortcutBinding | null][]).find(
-        ([, binding]) =>
-          !!binding &&
-          binding.key.toLowerCase() === key &&
-          binding.ctrl === ctrl &&
-          binding.shift === e.shiftKey &&
-          binding.alt === e.altKey
-      );
-      if (!match) return;
+      const action = findShortcutAction(bindings, {
+        key: e.key,
+        ctrl,
+        shift: e.shiftKey,
+        alt: e.altKey,
+      });
+      if (!action) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (
-        (typing && match[0] !== 'search') ||
-        e.repeat ||
-        (match[0] === 'add-site' && !hasActiveCollection)
-      )
-        return;
-      onShortcut({ action: match[0] });
+      if ((typing && action !== 'search' && !allowWhileTyping?.(action)) || e.repeat) return;
+      onShortcut({ action });
     },
-    [hasActiveCollection, onShortcut]
+    [onShortcut, allowWhileTyping]
   );
 
   useEffect(() => {

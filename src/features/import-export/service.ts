@@ -428,6 +428,10 @@ export async function importManifest(manifest: TransferManifest): Promise<Import
       backgroundColor2: s.background_color_2 ?? s.backgroundColor2 ?? undefined,
       fontFamily: s.font_family ?? s.fontFamily ?? undefined,
       uiSize: s.ui_size ?? s.uiSize ?? undefined,
+      locale: s.locale ?? undefined,
+      timezone: s.timezone ?? undefined,
+      timeFormat: s.time_format ?? s.timeFormat ?? undefined,
+      dateStyle: s.date_style ?? s.dateStyle ?? undefined,
     });
   }
 

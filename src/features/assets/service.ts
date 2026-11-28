@@ -78,7 +78,82 @@ export async function signedUrl(path: string, expiresIn = 3600): Promise<string 
   return data.signedUrl;
 }
 
+/** Batch signed URLs keyed by storage path (one API call). */
+export async function signedUrls(
+  paths: string[],
+  expiresIn = 3600
+): Promise<Record<string, string>> {
+  if (!supabase || !paths.length) return {};
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrls(paths, expiresIn);
+  if (error || !data) return {};
+  const out: Record<string, string> = {};
+  for (const d of data) {
+    const u = d.signedUrl ?? (d as { signedURL?: string }).signedURL;
+    if (d.path && u && !d.error) out[d.path] = u;
+  }
+  return out;
+}
+
+export interface ImageAsset {
+  id: string;
+  path: string;
+  mimeType: string;
+  createdAt: string;
+}
+
+interface AssetRow {
+  id: string;
+  storage_path: string;
+  mime_type: string;
+  created_at: string;
+}
+
+const ASSET_SELECT = 'id, storage_path, mime_type, created_at';
+
+/** The user's uploaded image assets, newest first (for wallpaper pickers). */
+export async function listImageAssets(limit = 48): Promise<ImageAsset[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('keeper_assets')
+    .select(ASSET_SELECT)
+    .eq('asset_type', 'image')
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error || !data) return [];
+  return (data as AssetRow[]).map((r) => ({
+    id: r.id,
+    path: r.storage_path,
+    mimeType: r.mime_type,
+    createdAt: r.created_at,
+  }));
+}
+
+// Signed URLs are bearer tokens — cache briefly so tiles/previews don't
+// re-sign on every render.
+const displayUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+/** Resolve an {type:'upload'} asset id to a displayable signed URL. */
+export async function assetDisplayUrl(assetId: string): Promise<string | null> {
+  const hit = displayUrlCache.get(assetId);
+  if (hit && hit.expiresAt > Date.now()) return hit.url;
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('keeper_assets')
+    .select('storage_path')
+    .eq('id', assetId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error || !data?.storage_path) return null;
+  const url = await signedUrl(data.storage_path as string, 3600);
+  if (url) displayUrlCache.set(assetId, { url, expiresAt: Date.now() + 50 * 60_000 });
+  return url;
+}
+
 export async function deleteAsset(assetId: string) {
+  displayUrlCache.delete(assetId);
   await queueMutation({
     mutationId: uuid(),
     entityType: 'asset',

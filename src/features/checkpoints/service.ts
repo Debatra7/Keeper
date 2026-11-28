@@ -1,4 +1,4 @@
-import { db, kvSet } from '../../infrastructure/local-store/db';
+import { db, kvGet, kvSet } from '../../infrastructure/local-store/db';
 import { rpc, isSupabaseConfigured, supabase } from '../../infrastructure/supabase/client';
 import {
   saveCollection,
@@ -33,6 +33,21 @@ export async function createCheckpoint(type: 'manual' | 'automatic' | 'pre_resto
   return meta;
 }
 
+export async function deleteCheckpoint(id: string): Promise<boolean> {
+  if (!supabase) throw new Error('requires account');
+  try {
+    const ok = (await rpc('keeper_delete_checkpoint', { p_id: id })) as boolean;
+    if (ok) await db.checkpoints.delete(id);
+    return Boolean(ok);
+  } catch {
+    // Fall back to the owner RLS policy if the RPC migration is not applied yet.
+    const { error } = await supabase.from('keeper_checkpoints').delete().eq('id', id);
+    if (error) throw error;
+    await db.checkpoints.delete(id);
+    return true;
+  }
+}
+
 export async function listCheckpoints(): Promise<CheckpointMeta[]> {
   if (!isSupabaseConfigured || !supabase) return db.checkpoints.toArray();
   try {
@@ -56,7 +71,7 @@ export async function listCheckpoints(): Promise<CheckpointMeta[]> {
   }
 }
 
-interface Snapshot {
+export interface Snapshot {
   collections?: Record<string, any>[];
   bookmarks?: Record<string, any>[];
   memberships?: Record<string, any>[];
@@ -66,18 +81,23 @@ interface Snapshot {
   themes?: Record<string, any>[];
 }
 
-export async function restoreCheckpoint(id: string): Promise<void> {
+export async function fetchCheckpointSnapshot(id: string): Promise<Snapshot> {
   if (!supabase) throw new Error('requires account');
-  // 1. recovery point before restore (spec §13)
-  await createCheckpoint('pre_restore');
-  // 2. fetch snapshot (RLS: owner select)
   const { data, error } = await supabase
     .from('keeper_checkpoints')
     .select('snapshot')
     .eq('id', id)
     .single();
   if (error || !data) throw new Error('checkpoint_not_found');
-  const snap = data.snapshot as Snapshot;
+  return data.snapshot as Snapshot;
+}
+
+export async function restoreCheckpoint(id: string): Promise<void> {
+  if (!supabase) throw new Error('requires account');
+  // 1. recovery point before restore (spec §13)
+  await createCheckpoint('pre_restore');
+  // 2. fetch snapshot (RLS: owner select)
+  const snap = await fetchCheckpointSnapshot(id);
 
   // 3. capture current server ids so post-checkpoint data can be resolved
   //    (spec §13: don't silently destroy newer data — pre_restore point exists)
@@ -191,4 +211,94 @@ export async function restoreCheckpoint(id: string): Promise<void> {
   for (const t of cur.themes ?? []) if (!snapTIds.has(t.id)) await del('theme', t.id);
 
   await kvSet('restoreCompletedAt', new Date().toISOString());
+}
+
+// ---- scheduled checkpoints (client-side scheduler; retention is server-side)
+export type CheckpointFrequency = 'daily' | 'weekly' | 'custom';
+
+export interface CheckpointSchedule {
+  enabled: boolean;
+  frequency: CheckpointFrequency;
+  /** Local time "HH:MM" for daily/weekly schedules. */
+  time: string;
+  /** Repeat every N hours for frequency='custom'. */
+  intervalHours: number;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+}
+
+const SCHEDULE_KEY = 'checkpointSchedule';
+
+export const DEFAULT_SCHEDULE: CheckpointSchedule = {
+  enabled: false,
+  frequency: 'daily',
+  time: '09:00',
+  intervalHours: 24,
+  lastRunAt: null,
+  nextRunAt: null,
+};
+
+export async function getCheckpointSchedule(): Promise<CheckpointSchedule> {
+  const s = await kvGet<CheckpointSchedule>(SCHEDULE_KEY);
+  return { ...DEFAULT_SCHEDULE, ...(s ?? {}) };
+}
+
+function nextTimeOfDay(from: Date, time: string): Date {
+  const [h, m] = time.split(':').map((n) => Number(n) || 0);
+  const d = new Date(from);
+  d.setHours(Math.min(23, Math.max(0, h)), Math.min(59, Math.max(0, m)), 0, 0);
+  if (d.getTime() <= from.getTime()) d.setDate(d.getDate() + 1);
+  return d;
+}
+
+export function computeNextRun(s: CheckpointSchedule, from = new Date()): Date | null {
+  if (!s.enabled) return null;
+  const base = s.lastRunAt ? new Date(s.lastRunAt) : from;
+  if (s.frequency === 'custom') {
+    const hours = Math.max(1, Math.min(24 * 30, Math.round(s.intervalHours || 24)));
+    return new Date(base.getTime() + hours * 3600_000);
+  }
+  if (s.frequency === 'weekly') {
+    // Every 7 days at the chosen local time, anchored to the last run.
+    const anchor = s.lastRunAt ? new Date(s.lastRunAt) : from;
+    const candidate = nextTimeOfDay(anchor, s.time);
+    const next =
+      candidate.getTime() - anchor.getTime() >= 6.5 * 86400_000
+        ? candidate
+        : new Date(candidate.getTime() + 7 * 86400_000);
+    return next.getTime() > from.getTime() ? next : new Date(next.getTime() + 7 * 86400_000);
+  }
+  return nextTimeOfDay(from, s.time);
+}
+
+export async function saveCheckpointSchedule(
+  input: Partial<Omit<CheckpointSchedule, 'lastRunAt' | 'nextRunAt'>>
+): Promise<CheckpointSchedule> {
+  const current = await getCheckpointSchedule();
+  const next: CheckpointSchedule = {
+    ...current,
+    ...input,
+    intervalHours: Math.max(
+      1,
+      Math.min(24 * 30, Math.round(input.intervalHours ?? current.intervalHours))
+    ),
+  };
+  next.nextRunAt = computeNextRun(next)?.toISOString() ?? null;
+  await kvSet(SCHEDULE_KEY, next);
+  return next;
+}
+
+/** Create an 'automatic' checkpoint when the schedule is due. Server retention
+ *  keeps the newest 10, so the oldest is pruned automatically. */
+export async function runDueCheckpoint(): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  const s = await getCheckpointSchedule();
+  if (!s.enabled || !s.nextRunAt) return false;
+  if (Date.now() < new Date(s.nextRunAt).getTime()) return false;
+  await createCheckpoint('automatic');
+  const lastRunAt = nowIso();
+  const updated: CheckpointSchedule = { ...s, lastRunAt };
+  updated.nextRunAt = computeNextRun(updated)?.toISOString() ?? null;
+  await kvSet(SCHEDULE_KEY, updated);
+  return true;
 }

@@ -7,6 +7,8 @@
 
 A local-first browser dashboard for collections of website shortcuts with offline-first synchronization, conflict resolution, and cloud backups.
 
+> **Documentation:** see [`docs/`](./docs/README.md) for architecture, sync engine, database, and feature guides. `AGENTS.md` holds agent rules; `PROGRESS.md` tracks spec progress.
+
 ## Project Structure
 
 ```text

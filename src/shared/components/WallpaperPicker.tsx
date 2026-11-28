@@ -118,7 +118,7 @@ export function WallpaperPicker({
           disabled={urls.length >= 25 || !/^https:\/\//i.test(input.trim())}
           onClick={add}
         >
-          Add URL
+          Save URL
         </button>
       </div>
       <small className="settings-help">

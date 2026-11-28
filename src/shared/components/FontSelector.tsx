@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 export const FONT_SIZES = [
@@ -38,22 +38,72 @@ export function FontSizeSelector({
   );
 }
 
+export interface FontOption {
+  value: string;
+  label: string;
+  previewFontFamily?: string;
+}
+
 export function FontSelector({
   value,
   options,
   onChange,
   size,
   onSizeChange,
+  defaultOption,
 }: {
   value: string;
   options: readonly string[];
   onChange: (font: string) => void;
   size?: FontSize;
   onSizeChange?: (size: FontSize) => void;
+  defaultOption?: FontOption;
 }) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open]);
+
+  const items: FontOption[] = [
+    ...(defaultOption ? [defaultOption] : []),
+    ...options.map((font) => ({
+      value: font,
+      label: font,
+      previewFontFamily: `'${font}', sans-serif`,
+    })),
+  ];
+  if (value && !items.some((item) => item.value === value)) {
+    items.unshift({
+      value,
+      label: value,
+      previewFontFamily: `'${value}', sans-serif`,
+    });
+  }
+  const selected = items.find((item) => item.value === value) ?? {
+    value,
+    label: value || defaultOption?.label || 'Default',
+    previewFontFamily: value ? `'${value}', sans-serif` : defaultOption?.previewFontFamily,
+  };
+
   return (
-    <div className="font-picker">
+    <div className="font-picker" ref={rootRef}>
       <button
         type="button"
         className="font-picker-trigger"
@@ -62,8 +112,8 @@ export function FontSelector({
         onClick={() => setOpen((show) => !show)}
       >
         <span>
-          <strong>{value}</strong>
-          <small style={{ fontFamily: `'${value}', sans-serif` }}>Aa · The quick brown fox</small>
+          <strong>{selected.label}</strong>
+          <small style={{ fontFamily: selected.previewFontFamily }}>Aa · The quick brown fox</small>
         </span>
         <ChevronDown
           size={16}
@@ -72,22 +122,25 @@ export function FontSelector({
       </button>
       {open && (
         <div className="font-selector" id="font-options" role="group" aria-label="Choose a font">
-          {options.map((font) => (
+          {items.map((font) => (
             <button
-              key={font}
+              key={font.value || 'default'}
               type="button"
-              className={`font-option ${value === font ? 'selected' : ''}`}
+              className={`font-option ${value === font.value ? 'selected' : ''}`}
               onClick={() => {
-                onChange(font);
+                onChange(font.value);
                 setOpen(false);
               }}
-              aria-pressed={value === font}
+              aria-pressed={value === font.value}
             >
-              <span className="font-option-name">{font}</span>
-              <span className="font-option-preview" style={{ fontFamily: `'${font}', sans-serif` }}>
+              <span className="font-option-name">{font.label}</span>
+              <span
+                className="font-option-preview"
+                style={{ fontFamily: font.previewFontFamily ?? 'sans-serif' }}
+              >
                 The quick brown fox
               </span>
-              {value === font && <span className="font-option-current">Selected</span>}
+              {value === font.value && <span className="font-option-current">Selected</span>}
             </button>
           ))}
         </div>

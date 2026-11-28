@@ -75,7 +75,11 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const configuredKey = Deno.env.get('ADMIN_KEY');
+  // Normalize identically to admin-auth so HMAC tokens verify correctly even
+  // if the stored secret picked up stray quotes/whitespace when it was set.
+  const configuredKey = Deno.env.get('ADMIN_KEY')
+    ?.trim()
+    .replace(/^["']+|["']+$/g, '');
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 

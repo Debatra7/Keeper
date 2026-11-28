@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useAuth } from '../../auth/AuthProvider';
+import { useDisplayEmail } from '../../auth/hooks/useDisplayEmail';
 import { Modal } from '../../../shared/components/Modal';
 
 // Merge preview + consent (spec §3). Nothing is uploaded before the user chooses.
 export function MergeDialog() {
-  const { pendingMerge, completeMerge, cancelMerge, email } = useAuth();
+  const { pendingMerge, completeMerge, cancelMerge } = useAuth();
+  const email = useDisplayEmail();
   const [busy, setBusy] = useState(false);
   if (!pendingMerge) return null;
   const p = pendingMerge.preview;
@@ -21,7 +23,8 @@ export function MergeDialog() {
   return (
     <Modal open onClose={cancelMerge} title="Merge your local workspace?" wide>
       <p className="mb-4 text-[13px] text-[var(--muted)]">
-        You signed in as <strong className="text-[var(--text)]">{email}</strong>. You have a local
+        You signed in as <strong className="text-[var(--text)]">{email ?? 'your account'}</strong>.{' '}
+        You have a local
         anonymous workspace — choose how to combine it with your account. Nothing has been uploaded
         yet.
       </p>

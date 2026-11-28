@@ -68,6 +68,14 @@ export function ensureHttpUrl(raw: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+/** Resolved value of the app accent (`--accent`), used where a concrete color
+ *  is required (e.g. the native <input type="color">). */
+export function systemAccentColor(fallback = '#a8b5ff'): string {
+  if (typeof document === 'undefined') return fallback;
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  return v || fallback;
+}
+
 export function timeAgo(iso: string): string {
   const s = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
   if (s < 60) return `${s}s ago`;

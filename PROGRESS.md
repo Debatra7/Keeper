@@ -44,6 +44,9 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       entitlement checks where applicable)
 - [x] `src/features/merge` — anonymous→account merge preview dialog + service
       (merge / discard / keep-local paths; auth keys preserved on discard)
+- [x] Merge prompt gated by `anonymousWorkspace` marker + `workspaceOwnerId`:
+      hydrated/signed-out account cache no longer triggers a merge on every
+      sign-in; anonymous writes mark the workspace for merge
 - [x] `src/app/App.tsx` + `src/main.tsx` + Tailwind 4 stylesheet
 
 ## Phase 3 — Workspace features
@@ -58,12 +61,25 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
 
 ## Phase 4 — Sync engine v2 (spec §12, §24)
 
-- [x] `src/infrastructure/sync-engine/engine.ts` (~600 lines) — mutation queue
-      with stable IDs, per-user cursor, pull/push, conflict detection,
-      idempotent retries, auto/manual/off modes
+- [x] `src/infrastructure/sync-engine/engine.ts` — mutation queue with stable
+      IDs + monotonic `seq` ordering, per-user cursor, pull/push, conflict
+      detection, idempotent retries, auto/manual/off modes
+- [x] Sync hardening: 500-mutation server-sized batches drain the whole queue
+      in order; payloads are sanitized before send (image refs, hex colors,
+      enums, widget geometry, null-vs-empty strings); pull cursor resumes at the
+      last applied change when a 5,000-row batch is truncated; hydration
+      reconciles the server snapshot without overwriting pending mutations or
+      leaking a previous account's local rows; cascade deletes enqueue child
+      tombstones (collection→memberships, list→items, widget→widget_data,
+      bookmark→list items)
 - [x] Server-side serialized cursor + atomic mutation application (RPC)
 - [x] Device registration/revocation
-- [x] Sync diagnostics UI (status, backlog, errors, retry, device info)
+- [x] Sync diagnostics UI (status, backlog, errors, retry, device info) now
+      shows the last per-mutation server errors plus queued mutations with
+      attempts/`lastError` details
+- [x] Server-side safety net: `20261129000000_keeper_user_settings_sanitize.sql`
+      trigger coerces invalid `background_image`/`accent_color`/`background_mode`/
+      `ui_size` values to null so old queued mutations can't poison-check fail
 - [x] Hydration from server on login; pending-queue preserved across sign-out
 - [ ] E2E verification against the live Supabase project (schema pushed;
       auth/sync testing remains)
@@ -75,7 +91,10 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
 - [x] Import/export: Netscape bookmark parser, collection/workspace/theme
       port formats, manifest-based import, TransferPanel UI
 - [x] Checkpoints: manual create, retention, restore with recovery point,
-      CheckpointsPanel UI
+      CheckpointsPanel UI; per-checkpoint delete (RPC + RLS fallback), a hard
+      10-checkpoint retention cap (`20261129010000_keeper_checkpoint_limit_delete.sql`),
+      and scheduled automatic checkpoints (daily / weekly / custom interval,
+      stored in kv, run on app start + 60s interval while signed in)
 - [x] Notifications service + model
 - [x] Activity log service + ActivityPanel UI
 - [x] Account deletion RPCs (grace period, idempotent) + SettingsPanel UI
@@ -131,7 +150,8 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       dashboard home (search + widgets + FABs), collection grid view,
       context menus, keyboard shortcuts, modals
 - [x] V2 panels (sync/checkpoints/transfer/themes/lists/activity) reachable via
-      Settings subsections (Collections → themes/lists, Data → tools)
+      Settings subsections (Appearance → themes, Collections → lists,
+      Data → tools)
 - [x] Providers restored in App shell (blank-screen fix) — verified in browser:
       onboarding, collection CRUD, site cards, context menus, keyboard
       shortcuts, settings, panels, widgets all render and function
@@ -236,6 +256,12 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       from its own position (first slot forward, last slot back) and the view
       follows. Arrows stay droppable at edges so a drop still lands after the
       hover-flip disables the button. Same-page drag reorder unchanged
+- [x] Native browser dialogs fully removed: `ConfirmDialog` gained an
+      `alert()` variant (`useAlert`, single OK button, info/warning/danger
+      tones) alongside `confirm()`; the last two `window.confirm` calls in
+      SettingsPanel (account deletion, factory reset) now use the styled
+      dialog — deletion RPC errors surface as error toasts. Providers now
+      also wrap the admin page so toasts/confirms are available site-wide
 
 ## Import/export fixes (latest work)
 
@@ -254,6 +280,230 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
 - [x] Verified end-to-end via Playwright: picker lists/selects collections,
       outside-click + Escape dismiss, export downloads a valid manifest,
       manifest import dedupes and remaps ids correctly
+- [x] Export collection picker now renders in-flow (was `absolute`, clipped by
+      the fixed-height settings modal) so the panel grows and scrolls instead
+      of overflowing
+- [x] Data → Account "Delete data" dropdown (styled like the export picker,
+      in-flow so the settings modal isn't clipped) with three scopes —
+      local-only (wipes IndexedDB + web storage, signs out), cloud-only
+      (tombstones the synced workspace + deletes checkpoints and
+      `keeper-assets` bucket files; pending mutations are dropped so deleted
+      rows can't resurrect), and both (full factory reset). Options carry
+      icons; "local + cloud" is red-flagged. Deletion requires sliding a
+      drag-to-confirm control (`SlideToConfirm`, new shared component,
+      `slideToConfirm` option on `useConfirm`) past 75% — preceded by a
+      "This cannot be undone" alert listing exactly what is removed.
+      Account login, profile, and settings are always preserved; cloud
+      scopes abort if the server can't confirm the deletes
+
+## Checkpoint preview (latest work)
+
+- [x] `fetchCheckpointSnapshot` service helper (shared by preview + restore)
+- [x] CheckpointsPanel: per-checkpoint **Preview** button + "Preview contents"
+      context-menu item opens a modal summarizing the snapshot — per-entity
+      counts with up to 8 named rows each (collections, bookmarks, widgets,
+      lists, themes) plus membership/list-item totals
+
+## Auth UI rebuild (latest work)
+
+- [x] AuthScreen rewritten on the ported V1 auth design system
+      (`.auth-screen`/`.auth-card`/`.auth-mark`/`.field`/`.auth-field-toggle`/
+      `.auth-submit`/`.auth-switch`/`.auth-hint`): lock-keyhole mark, eyebrow,
+      per-mode titles, show/hide password toggle, forgot-password link,
+      reset "check your inbox" state
+- [x] OAuth buttons (Google/GitHub) removed from the UI — email/password only
+      for now; `signInOAuth` remains in AuthProvider for future use
+
+## Auth fixes (latest work)
+
+- [x] Topbar anonymous sign-in button was unclickable: `.topbar-sync-action`
+      sets `pointer-events: none` and only `.sync-badge-container` re-enables
+      it — wrapped the lock button in that container (verified via Playwright:
+      modal opens, sign-in/sign-up/reset submits reach Supabase and surface
+      real errors)
+- [x] Auth modal now auto-closes when `mode` becomes `authenticated`
+- [x] Settings → Profile "Sign in / Sign up" button was dead: it dispatched a
+      `keeper:signin` window event with no listener — replaced with an
+      `onSignIn` prop wired to `setAuthModalOpen(true)` in App
+- [x] Escape order fixed: auth dialog now closes before the settings modal
+      (it renders on top)
+
+## Auth — password reset (latest work)
+
+- [x] `AuthScreen` now has three modes — Sign in / Create account / Reset
+      password — with a "Forgot password?" link on the sign-in form
+- [x] `requestPasswordReset` uses `supabase.auth.resetPasswordForEmail` with
+      `redirectTo=/?view=reset-password`; `updatePassword` wraps
+      `supabase.auth.updateUser`
+- [x] `ResetPasswordScreen` handles the recovery landing (new-password form,
+      confirm match, invalid/expired-link state); wired into `AppRoot` via
+      `?view=reset-password` or `#type=recovery` detection
+
+## Settings font picker
+
+- [x] Appearance → Font & size uses the shared `FontSelector` dropdown instead
+      of a native `<select>`: it spans the full width of the settings content
+      column with the UI-size select moved below it; the trigger shows the
+      selected font name + live
+      preview, the popover lists fonts in a two-column grid with the name above
+      a rendered "The quick brown fox" preview, and a "Default" option clears
+      `fontFamily`. List closes on select, outside pointer-down, or Escape;
+      admin-managed `allowedFonts` (with `FONT_FAMILIES` fallback) drive the
+      options and a currently-saved font missing from the list is kept visible
+
+## Collection styling subsection
+
+- [x] Settings → Collections → Styling (`CollectionStylePanel`): per-collection
+      accent color, wallpaper (HTTPS URL, preview, clear), tab/card fonts
+      (`FontSelector`), and tab-title/card-text sizes; explicit Save writes via
+      `saveCollection` and live-updates tabs/cards through Dexie
+- [x] `saveCollection` now treats explicit `null` as "clear field" (was:
+      `??` kept the old value) so styles can reset to app defaults
+- [x] Collection wallpaper (`collections.background` ImageRef url) renders as a
+      dimmed cover layer behind the collection site grid in `App.tsx`
+
+## Hide-email privacy toggle
+
+- [x] Settings → Profile "Hide my email address" is now a `switch-toggle`
+      (shared `toggle-row` utility, renamed from `sync-backup-toggle-row`) with
+      live preview: the account header masks the address as `••••@••••` the
+      moment the switch flips, and Save/Cancel keep or discard like other
+      settings fields
+- [x] `useDisplayEmail` hook (`features/auth/hooks`) returns the persisted
+      `profile.hideEmail`-aware email; MergeDialog and any future surface mask
+      identically. The flag already synced via the `profile` mutation
+
+## Factory-reset cloud-delete fix (latest work)
+
+- [x] Root cause of "Could not delete N cloud item(s)": `user_data` tombstones
+      sent the text `data_key` as `entity_id`, but `keeper_apply_mutations`
+      casts `entity_id` to `uuid` (and `keeper_change_log.entity_id` is
+      `uuid not null`) → every `user_data` delete failed server-side. Fixed in
+      `features/settings/services/reset.ts`: deterministic uuid derived from
+      `data_key` (`uuidFromKey`, server ignores `entity_id` for `user_data` and
+      deletes by `data.data_key`), plus `repairQueuedUserDataMutations()` which
+      rewrites already-queued `user_data` tombstones before flushing
+
+## Checkpoint schedule UI
+
+- [x] CheckpointsPanel automatic-checkpoint control rebuilt as a
+      `toggle-row`/`switch-toggle` master switch (icon chip + On/Off pill +
+      next-run preview). Toggling persists immediately via
+      `saveCheckpointSchedule` (disabling clears `nextRunAt`, so
+      `runDueCheckpoint` no-ops); frequency/time-or-interval, next-run text,
+      Save schedule, and the retention note only render while enabled
+
+## Sync toggle UI + correctness pass
+
+- [x] SyncStatusBadge popover controls redesigned: icon chips (Cloud /
+      RefreshCw), On/Off/Manual/Locked state pills, dynamic descriptions,
+      and an amber "N changes queued — will upload when backup resumes"
+      notice when cloud backup is off with a non-empty outbox
+- [x] SyncDiagnostics toggles rebuilt as the same `toggle-row`/`switch-toggle`
+      pattern (were plain checkboxes) and now read the kv flags via
+      `useLiveQuery`, so badge + diagnostics can never disagree
+- [x] `setSyncEnabled(false)` now sets engine status `disabled` immediately
+      (previously stayed `idle` until the next sync attempt); verified the
+      gating chain — `syncNow`, the 60s interval, the `online` listener, and
+      `queueMutation` all require `autoSyncAllowed()` = backup AND automated
+- [x] `toggle-row` utility renamed from `sync-backup-toggle-row` (shared
+      between the badge popover and diagnostics panel)
+
+## Settings sync constraint fix + migration push (latest work)
+
+- [x] Root cause of `keeper_user_settings_background_image_check` violation:
+      `saveSettings` sends `"background_image": null` when no wallpaper is set;
+      `mdata->'background_image'` yields jsonb `'null'` (not SQL NULL) whose
+      `jsonb_typeof` is `'null'`, failing the object-only check. Fixed in
+      `sync-engine/engine.ts` — null `background_image` is now omitted from the
+      payload (server treats missing key as SQL NULL = cleared). Pushed pending
+      migrations `20261129000000` (settings sanitize trigger), `20261129010000`
+      (checkpoint limit delete), `20261129020000` (region columns) to production
+
+## Region settings (locale / timezone / formats)
+
+- [x] Settings → Profile → Region rebuilt: Language `Select` (system default +
+      common locales, saved value kept visible), Time zone input with a
+      datalist of all `Intl.supportedValuesOf('timeZone')` zones (placeholder =
+      detected system zone), Time format (system / 12h / 24h) and Date format
+      (system / short / medium / long / full) selects
+- [x] New `time_format` + `date_style` columns
+      (`20261129020000_keeper_settings_region.sql` — **needs `supabase db push`**),
+      plumbed through `UserSettings`, `saveSettings`, sync-engine sanitize +
+      pull/hydrate mappings, zod schema, theme snapshots, and manifest import
+- [x] `shared/utilities/region.ts`: module-level region-prefs store
+      (`useSyncExternalStore`, publishes `<html lang>`) + `useFormatters()` —
+      `date`/`time`/`dateTime`/`format`/`zonedParts` honoring prefs; published
+      by WorkspaceProvider from persisted settings and live-previewed by
+      SettingsPanel (restored on discard like other fields)
+- [x] All date/time rendering now uses the prefs: dashboard + board clock &
+      calendar widgets (calendar math runs in the configured timezone via
+      `zonedParts`), countdown widget, checkpoints panel, themes panel, sync
+      badge last-sync time, settings deletion date. `timeAgo` stays relative
+
+## Shared UI standardization + smooth scrolling
+
+- [x] `shared/components/ToggleRow.tsx` — shared switch-toggle row (icon chip,
+      title, description, optional state pill) now used by `SyncStatusBadge`
+      popover, `SyncDiagnostics`, `CheckpointsPanel` (master automatic-checkpoint
+      switch), and SettingsPanel hide-email toggle
+- [x] `toggle-row` CSS utility renamed from `sync-backup-toggle-row` so the
+      switch-row pattern is reusable everywhere
+- [x] Checkpoint schedule fields standardized to the settings convention:
+      `collection-setting-label` + shared `Select` + `field settings-input`
+      (was ad-hoc `input-field`/`text-[11px]` labels), same 2-col grid rhythm
+- [x] Smooth scrolling: `scroll-behavior: smooth` on `html` + all app scroll
+      containers (`sites-grid`, `home`, `settings-content`, `modal`,
+      `font-selector`, checkpoint-preview list)
+
+## Keyboard shortcuts verification + hardening
+
+- [x] Verified all defaults end-to-end in a real browser: Ctrl+K search focus,
+      Ctrl+Shift+H dashboard, Ctrl+Shift+A add-site (active collection),
+      Ctrl+, settings, Ctrl+/ help, Esc dismiss
+- [x] Verified custom rebinding via KeyboardHelp: records combo, persists to
+      `localStorage` (`keeper-shortcuts`), survives reload, old binding stops
+      firing, conflict detection rejects duplicates
+- [x] `useKeyboardShortcuts`: extracted pure `findShortcutAction()` matcher;
+      stored binding keys normalized to lowercase on read; `window` guard for
+      non-DOM envs
+- [x] `core.test.ts`: shortcut matching + persistence/corrupt-storage tests
+- [x] Shortcuts toggle their surfaces: re-pressing add-site/settings/help
+      shortcuts closes the modal/help they opened (verified in browser)
+- [x] `useKeyboardShortcuts` gained `allowWhileTyping` so the shortcut owning
+      the open dialog still fires while a field inside it is focused
+      (add-site inside site modal, settings inside settings modal); all other
+      shortcuts remain suppressed while typing. Removed the hook's redundant
+      `hasActiveCollection` gate — App owns open-vs-close logic
+- [x] Fixed modal autofocus: `useGsapOverlay` now animates `opacity` instead of
+      `autoAlpha` (which set `visibility:hidden` mid-fade and silently dropped
+      `focus()` — SiteModal's name field now receives focus on open; also fixes
+      collection/auth/confirm/help/onboarding overlays)
+
+## Dashboard widget polish (latest work)
+
+- [x] Hover-reveal widget controls: lock button top-left, delete top-right,
+      resize handle bottom-right — all opacity-0 until `.dashboard-widget`
+      hover (locked widgets keep the lock button visible); drag-handle grip
+      removed, whole widget body still drags; `is-dragging` class now applied
+      during drag for the lift/z-index treatment
+- [x] Inner content scales with widget size: `.dashboard-widget` is now a
+      `container-type: size` query container and clock/calendar internals use
+      `cqw` units (clock time, date, icon, calendar header, weekday/day cells,
+      paddings/gaps) instead of viewport `vw`/fixed px — resizing grows the
+      content, not just the box; per-type minimum sizes (calendar 200×210,
+      others 150×90)
+- [x] Calendar double-title fix: removed the duplicated nested
+      `.widget-content > header` (title rendered twice); calendar is now a
+      single header + fluid grid that fills the widget height
+- [x] `.widget-body` content wrapper replaces `.widget-content`; top padding
+      reserves space for the hover lock button
+- [x] Fixed widgets vanishing after render: `useGsapEnter`/`useGsapOverlay`/
+      Toast tweens used `clearProps: 'all'`, which wiped every inline style —
+      including `.dashboard-widget`'s left/top/width/height — collapsing the
+      box on animation end. Scoped to `opacity,visibility,transform` so only
+      animated props are cleared (verified in browser: widget keeps geometry
+      through mount + click)
 
 ## Known gaps / next priorities
 

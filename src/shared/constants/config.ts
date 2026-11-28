@@ -7,7 +7,9 @@ export const DEVICE_ID_KEY = 'deviceId';
 export const USER_ID_KEY = 'userId';
 export const SYNC_ENABLED_KEY = 'syncEnabled';
 export const AUTOMATED_SYNC_KEY = 'automatedSyncEnabled';
+export const MUTATION_SEQ_KEY = 'mutationSeq';
 export const ANON_DATA_MARKER = 'anonymousWorkspace';
+export const WORKSPACE_OWNER_KEY = 'workspaceOwnerId';
 
 /** Suggested anonymous limits (spec §2.1) — centrally configurable. */
 export const ANONYMOUS_LIMITS = {

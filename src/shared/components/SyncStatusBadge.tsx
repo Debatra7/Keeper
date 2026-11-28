@@ -8,11 +8,15 @@ import {
   WifiOff,
   Cloud,
   Info,
+  Copy,
   Layers,
   X,
   Clock,
   Laptop,
 } from 'lucide-react';
+import { useFormatters } from '../utilities/region';
+import { ToggleRow } from './ToggleRow';
+import { cn } from '../utilities/core';
 
 interface SyncState {
   status: 'local' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error';
@@ -48,7 +52,9 @@ export function SyncStatusBadge({
   onToggleAutomatedSync,
   onManualSync,
 }: SyncStatusBadgeProps) {
+  const fmt = useFormatters();
   const [isRotating, setIsRotating] = useState(false);
+  const [errorCopied, setErrorCopied] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -137,6 +143,31 @@ export function SyncStatusBadge({
     return 'synced';
   };
 
+  const copyErrorDetails = async () => {
+    const d = syncState.errorDetails;
+    const text = [
+      d?.title ||
+        (syncState.status === 'offline' ? 'Device is offline' : 'Sync encountered an issue'),
+      d?.message || 'Unable to connect to the cloud service to push pending mutations.',
+      d?.suggestion || 'Check your internet connection or verify your account session in settings.',
+      d?.code ? `Error Code: ${d.code}` : null,
+      d?.attempt ? `Attempt: #${d.attempt}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setErrorCopied(true);
+      setTimeout(() => setErrorCopied(false), 1500);
+    } catch {
+      window.dispatchEvent(
+        new CustomEvent('keeper:toast', {
+          detail: { message: 'Could not copy to clipboard', tone: 'warning' },
+        })
+      );
+    }
+  };
+
   const formatLastSync = (iso: string | null) => {
     if (!iso) return 'Never';
     const date = new Date(iso);
@@ -144,7 +175,7 @@ export function SyncStatusBadge({
     if (diffSec < 10) return 'Just now';
     if (diffSec < 60) return `${diffSec} seconds ago`;
     if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return fmt.time(date);
   };
 
   return (
@@ -186,53 +217,58 @@ export function SyncStatusBadge({
             </button>
           </div>
 
-          {/* Cloud Backup Toggle */}
-          <div className="sync-backup-toggle-row">
-            <div>
-              <strong>Cloud backup</strong>
-              <small>Required for any cloud backup. Off keeps all data local to this device.</small>
-            </div>
-            <label className="switch-toggle" aria-label="Toggle cloud backup">
-              <input
-                type="checkbox"
-                checked={syncState.cloudBackupEnabled}
-                onChange={(e) => onToggleCloudBackup?.(e.target.checked)}
-              />
-              <span className="switch-slider" />
-            </label>
-          </div>
+          {/* Backup & sync controls */}
+          <div className="flex flex-col gap-2">
+            <ToggleRow
+              icon={Cloud}
+              title="Cloud backup"
+              tone="success"
+              checked={syncState.cloudBackupEnabled}
+              description={
+                syncState.cloudBackupEnabled
+                  ? 'Workspace data syncs to your account on every device.'
+                  : 'Off — everything stays on this device. Queued changes are kept, not deleted.'
+              }
+              onChange={(v) => onToggleCloudBackup?.(v)}
+            />
+            <ToggleRow
+              icon={RefreshCw}
+              title="Automated sync"
+              tone="success"
+              className={cn(!syncState.cloudBackupEnabled && 'automated-sync-toggle disabled')}
+              checked={syncState.automatedSyncEnabled}
+              disabled={!syncState.cloudBackupEnabled}
+              active={syncState.cloudBackupEnabled && syncState.automatedSyncEnabled}
+              description={
+                !syncState.cloudBackupEnabled
+                  ? 'Requires cloud backup.'
+                  : syncState.automatedSyncEnabled
+                    ? 'Changes upload automatically when online.'
+                    : 'Sync only runs when you press Sync now.'
+              }
+              onChange={(v) => {
+                if (v && !syncState.cloudBackupEnabled)
+                  window.dispatchEvent(
+                    new CustomEvent('keeper:toast', {
+                      detail: {
+                        message: 'Turn on Cloud backup to enable automated sync.',
+                        tone: 'warning',
+                      },
+                    })
+                  );
+                else onToggleAutomatedSync?.(v);
+              }}
+            />
 
-          <div
-            className={`sync-backup-toggle-row automated-sync-toggle ${!syncState.cloudBackupEnabled ? 'disabled' : ''}`}
-          >
-            <div>
-              <strong>Automated sync</strong>
-              <small>
-                {syncState.automatedSyncEnabled
-                  ? 'Changes sync automatically when online.'
-                  : 'Sync only runs when you select Sync Now.'}
-              </small>
-            </div>
-            <label className="switch-toggle" aria-label="Toggle automated sync">
-              <input
-                type="checkbox"
-                checked={syncState.automatedSyncEnabled}
-                disabled={!syncState.cloudBackupEnabled}
-                onChange={(e) => {
-                  if (e.target.checked && !syncState.cloudBackupEnabled)
-                    window.dispatchEvent(
-                      new CustomEvent('keeper:toast', {
-                        detail: {
-                          message: 'Turn on Cloud backup to enable automated sync.',
-                          tone: 'warning',
-                        },
-                      })
-                    );
-                  else onToggleAutomatedSync?.(e.target.checked);
-                }}
-              />
-              <span className="switch-slider" />
-            </label>
+            {!syncState.cloudBackupEnabled && syncState.pendingCount > 0 && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-[11px] leading-snug text-amber-200/90">
+                <AlertCircle size={13} className="mt-px shrink-0" />
+                <span>
+                  {syncState.pendingCount} change{syncState.pendingCount === 1 ? '' : 's'} queued —
+                  safe on this device and will upload when cloud backup resumes.
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Problem Diagnostics Alert Box */}
@@ -247,6 +283,15 @@ export function SyncStatusBadge({
                         ? 'Device is offline'
                         : 'Sync encountered an issue')}
                   </strong>
+                  <button
+                    type="button"
+                    className="sync-issue-copy"
+                    onClick={() => void copyErrorDetails()}
+                    aria-label="Copy sync error details"
+                    title="Copy error details"
+                  >
+                    {errorCopied ? <Check size={13} /> : <Copy size={13} />}
+                  </button>
                 </div>
                 <p className="sync-issue-message">
                   {syncState.errorDetails?.message ||

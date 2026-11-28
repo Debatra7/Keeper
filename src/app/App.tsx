@@ -46,7 +46,10 @@ import { Topbar } from '../shared/components/Topbar';
 import type { Collection, Site } from '../shared/components/types';
 import { GlobalSearch } from '../shared/components/GlobalSearch';
 import { SettingsPanel } from '../features/settings/components/SettingsPanel';
-import { useKeyboardShortcuts } from '../shared/hooks/useKeyboardShortcuts';
+import {
+  useKeyboardShortcuts,
+  type ShortcutAction,
+} from '../shared/hooks/useKeyboardShortcuts';
 import { useFocusTrap } from '../shared/hooks/useFocusTrap';
 import { useGsapEnter, useGsapOverlay } from '../shared/hooks/useGsap';
 import { KeyboardHelp } from '../shared/components/KeyboardHelp';
@@ -92,9 +95,7 @@ import { CollectionModal } from '../features/collections/components/CollectionMo
 import { SiteModal } from '../features/collections/components/SiteModal';
 import type { WidgetRect } from '../features/widgets/components/DashboardWidgets';
 import { kvGet } from '../infrastructure/local-store/db';
-import { ensureHttpUrl, isHttpUrl } from '../shared/utilities/core';
-
-const DEFAULT_ACCENT = '#a8b5ff';
+import { ensureHttpUrl, isHttpUrl, systemAccentColor } from '../shared/utilities/core';
 
 const menuItem = (
   id: string,
@@ -103,7 +104,6 @@ const menuItem = (
   options?: Partial<Extract<ContextMenuEntry, { type: 'item' }>>
 ): ContextMenuEntry => ({ type: 'item', id, label, onSelect, ...options });
 const menuDivider: ContextMenuEntry = { type: 'divider' };
-const menuLabel = (label: string): ContextMenuEntry => ({ type: 'label', label });
 
 // Re-measures dnd-kit droppable rects after the collection strip slides to a
 // new page, so drop targets on the freshly revealed page are accurate.
@@ -143,7 +143,7 @@ function App() {
   const [newName, setNewName] = useState('');
   const [newUrl, setNewUrl] = useState('');
   const [newCollection, setNewCollection] = useState('');
-  const [newCollectionColor, setNewCollectionColor] = useState(DEFAULT_ACCENT);
+  const [newCollectionColor, setNewCollectionColor] = useState('');
   const [editingCollection, setEditingCollection] = useState<Collection | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<
@@ -159,6 +159,11 @@ function App() {
   // GSAP enter animations: modals, auth dialog, and main view swaps
   const modalAnimRef = useGsapOverlay<HTMLDivElement>(modal !== null);
   const authAnimRef = useGsapOverlay<HTMLDivElement>(authModalOpen);
+
+  // Close the auth dialog once the user is signed in (or merge prompt takes over)
+  useEffect(() => {
+    if (mode === 'authenticated') setAuthModalOpen(false);
+  }, [mode]);
   const viewRef = useRef<HTMLElement | null>(null);
   useGsapEnter(viewRef, [active], { y: 10, duration: 0.3 });
 
@@ -201,13 +206,27 @@ function App() {
     isOnline: engine.online,
     lastSyncedAt: engine.lastSyncAt,
     deviceId: deviceId ?? '',
-    errorDetails: engine.lastError ? { message: engine.lastError } : undefined,
+    errorDetails: engine.lastError
+      ? {
+          message: engine.lastError,
+          suggestion:
+            engine.lastErrors?.[0] ?? 'Open Settings → Sync diagnostics for per-mutation details.',
+        }
+      : undefined,
   };
 
   // Keyboard shortcuts
   const hasActiveCollection = active !== null;
+  // Let the shortcut that owns the open dialog fire even while a field inside
+  // it is focused, so pressing it again dismisses the dialog.
+  const allowShortcutWhileTyping = useCallback(
+    (action: ShortcutAction) =>
+      (modal === 'site' && action === 'add-site') ||
+      (modal === 'settings' && action === 'settings'),
+    [modal]
+  );
   useKeyboardShortcuts({
-    hasActiveCollection,
+    allowWhileTyping: allowShortcutWhileTyping,
     onShortcut: useCallback(
       ({ action }) => {
         switch (action) {
@@ -218,18 +237,22 @@ function App() {
             setActive(null);
             break;
           case 'add-site':
-            if (hasActiveCollection) openSiteModal();
+            if (modal === 'site') setModal(null);
+            else if (hasActiveCollection) openSiteModal();
             break;
           case 'settings':
-            setSettingsSection('appearance');
-            setModal('settings');
+            if (modal === 'settings') setModal(null);
+            else {
+              setSettingsSection('appearance');
+              setModal('settings');
+            }
             break;
           case 'help':
-            setHelpOpen(true);
+            setHelpOpen((v) => !v);
             break;
         }
       },
-      [hasActiveCollection]
+      [hasActiveCollection, modal]
     ),
   });
 
@@ -260,7 +283,8 @@ function App() {
       .map((col) => ({
         id: col.id,
         name: col.name,
-        color: col.color || DEFAULT_ACCENT,
+        color: col.color ?? '',
+        background: col.background ?? null,
         font: col.cardFontFamily,
         nameFont: col.nameFontFamily,
         titleFontSize: col.titleFontSize,
@@ -315,8 +339,8 @@ function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (modal) setModal(null);
-      else if (authModalOpen) setAuthModalOpen(false);
+      if (authModalOpen) setAuthModalOpen(false);
+      else if (modal) setModal(null);
       else if (helpOpen) setHelpOpen(false);
       else if (widgetPickerOpen) setWidgetPickerOpen(false);
       else if (queryOpen) setQueryOpen(false);
@@ -368,7 +392,7 @@ function App() {
   const openCollectionModal = (collection?: Collection) => {
     setEditingCollection(collection ?? null);
     setNewCollection(collection?.name ?? '');
-    setNewCollectionColor(collection?.color ?? DEFAULT_ACCENT);
+    setNewCollectionColor(collection?.color ?? '');
     setModal('collection');
   };
 
@@ -440,6 +464,10 @@ function App() {
   };
 
   const addWidget = async (type: 'clock' | 'calendar') => {
+    if (widgets.some((w) => w.type === type)) {
+      setWidgetPickerOpen(false);
+      return;
+    }
     await saveWidget({
       widgetType: type,
       x: 100,
@@ -605,9 +633,6 @@ function App() {
   const openSiteMenu = (site: Site, x: number, y: number) => {
     const entry = findSiteEntry(site.id);
     const source = entry?.collection;
-    const targets = collections.filter(
-      (collection) => !collection.sites.some((item) => item.id === site.id)
-    );
     const items: ContextMenuEntry[] = [
       menuItem('open', 'Open website', () => openExternal(ensureHttpUrl(site.url)), {
         icon: ExternalLink,
@@ -621,25 +646,6 @@ function App() {
         icon: Link2,
       }),
     ];
-    if (source) {
-      items.push(
-        menuItem('open-collection', `Open ${source.name}`, () => setActive(source.id), {
-          icon: Folder,
-        })
-      );
-    }
-    items.push(menuDivider, menuLabel('MOVE TO COLLECTION'));
-    if (targets.length === 0) {
-      items.push(menuItem('no-targets', 'No other collections', () => {}, { disabled: true }));
-    } else {
-      for (const collection of targets) {
-        items.push(
-          menuItem(`move-${collection.id}`, collection.name, () => {
-            void moveSite(site.id, collection.id);
-          })
-        );
-      }
-    }
     items.push(
       menuDivider,
       menuItem('remove', 'Remove shortcut', () => void removeSite(site), {
@@ -1336,7 +1342,7 @@ function App() {
         return;
       }
       const button = target.closest<HTMLElement>('button, [role="button"]');
-      if (button) {
+      if (button && !button.classList.contains('collection-scroll-button')) {
         deps.openButtonMenu(button, x, y);
         return;
       }
@@ -1380,7 +1386,7 @@ function App() {
           collectionPageCount={collectionPageCount}
           showAddCollection={showAddCollection}
           activeCollectionId={active}
-          accentColor={DEFAULT_ACCENT}
+          accentColor="var(--accent)"
           isAuthenticated={!!user?.id}
           syncState={syncBadgeState}
           onPageChange={setCollectionPageIndex}
@@ -1448,12 +1454,22 @@ function App() {
                 {widgetPickerOpen && (
                   <div className="widget-picker">
                     <div className="widget-picker-heading">ADD A WIDGET</div>
-                    <button onClick={() => void addWidget('clock')}>
-                      <Clock3 size={16} /> Clock
-                    </button>
-                    <button onClick={() => void addWidget('calendar')}>
-                      <CalendarDays size={16} /> Calendar
-                    </button>
+                    {!widgets.some((w) => w.type === 'clock') && (
+                      <button onClick={() => void addWidget('clock')}>
+                        <Clock3 size={16} /> Clock
+                      </button>
+                    )}
+                    {!widgets.some((w) => w.type === 'calendar') && (
+                      <button onClick={() => void addWidget('calendar')}>
+                        <CalendarDays size={16} /> Calendar
+                      </button>
+                    )}
+                    {widgets.some((w) => w.type === 'clock') &&
+                      widgets.some((w) => w.type === 'calendar') && (
+                        <div className="px-2.5 py-2 text-[11px] text-[var(--muted)]">
+                          All widgets added
+                        </div>
+                      )}
                   </div>
                 )}
               </div>
@@ -1486,7 +1502,7 @@ function App() {
             className="collection-page mx-auto flex min-h-[calc(100vh-122px)] w-[calc(100%-64px)] flex-1 flex-col pt-6 pb-4 max-[760px]:min-h-[calc(100vh-111px)] max-[760px]:w-[calc(100%-32px)] max-[760px]:pt-4 max-[760px]:pb-[10px] max-[430px]:w-[calc(100%-24px)] max-[430px]:pt-3"
             style={
               {
-                '--collection-color': current.color || DEFAULT_ACCENT,
+                '--collection-color': current.color || 'var(--accent)',
                 '--collection-font': current.cardFont
                   ? `'${current.cardFont}', sans-serif`
                   : current.font
@@ -1496,6 +1512,17 @@ function App() {
               } as CSSProperties
             }
           >
+            {current.background?.type === 'url' && (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  backgroundImage: `linear-gradient(rgba(8, 9, 11, 0.55), rgba(8, 9, 11, 0.55)), url(${current.background.url})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }}
+              />
+            )}
             <CollectionGrid
               collection={current}
               onMenu={(site, rect) => openSiteMenu(site, rect.right, rect.bottom)}
@@ -1543,7 +1570,7 @@ function App() {
                   isEditing={!!editingCollection}
                   collectionName={newCollection}
                   collectionColor={newCollectionColor}
-                  defaultAccent={DEFAULT_ACCENT}
+                  defaultAccent={systemAccentColor()}
                   accentPalette={siteConfig.accentPalette}
                   onNameChange={setNewCollection}
                   onColorChange={setNewCollectionColor}
@@ -1564,7 +1591,11 @@ function App() {
                 />
               )}
               {modal === 'settings' && (
-                <SettingsPanel onClose={() => setModal(null)} initialSection={settingsSection} />
+                <SettingsPanel
+                  onClose={() => setModal(null)}
+                  onSignIn={() => setAuthModalOpen(true)}
+                  initialSection={settingsSection}
+                />
               )}
             </div>
           </div>
@@ -1574,7 +1605,7 @@ function App() {
         {authModalOpen && (
           <div
             ref={authAnimRef}
-            className="overlay"
+            className="overlay auth-overlay"
             onMouseDown={(e) => e.target === e.currentTarget && setAuthModalOpen(false)}
           >
             <div
@@ -1613,7 +1644,7 @@ function App() {
                   width: dragGhostSize?.width,
                   height: dragGhostSize?.height,
                   pointerEvents: 'none',
-                  '--collection-tab-color': draggedCollection.color || DEFAULT_ACCENT,
+                  '--collection-tab-color': draggedCollection.color || 'var(--accent)',
                   '--collection-name-font': draggedCollection.nameFont
                     ? `'${draggedCollection.nameFont}', sans-serif`
                     : draggedCollection.font
@@ -1683,20 +1714,24 @@ export default function AppRoot() {
 
   if (adminOpen) {
     return (
-      <AdminPage
-        onExit={() => {
-          setAdminOpen(false);
-          if (window.location.pathname.startsWith('/admin')) {
-            window.history.pushState({}, '', '/');
-          } else if (window.location.hash.startsWith('#/admin')) {
-            window.location.hash = '';
-          } else {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('view');
-            window.history.replaceState({}, '', url);
-          }
-        }}
-      />
+      <ConfirmProvider>
+        <ToastProvider>
+          <AdminPage
+            onExit={() => {
+              setAdminOpen(false);
+              if (window.location.pathname.startsWith('/admin')) {
+                window.history.pushState({}, '', '/');
+              } else if (window.location.hash.startsWith('#/admin')) {
+                window.location.hash = '';
+              } else {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('view');
+                window.history.replaceState({}, '', url);
+              }
+            }}
+          />
+        </ToastProvider>
+      </ConfirmProvider>
     );
   }
 

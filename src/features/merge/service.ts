@@ -1,4 +1,4 @@
-import { db, kvSet, membershipKey } from '../../infrastructure/local-store/db';
+import { db, membershipKey } from '../../infrastructure/local-store/db';
 import { rpc, isSupabaseConfigured } from '../../infrastructure/supabase/client';
 import {
   queueMutation,
@@ -306,7 +306,6 @@ export async function applyMerge(mode: 'merge' | 'replace'): Promise<void> {
   // push everything, then hydrate canonical server state, then replay log
   await pushMutations();
   await hydrateFromServer();
-  await kvSet('syncCursor', 0);
   await pullChanges();
 }
 

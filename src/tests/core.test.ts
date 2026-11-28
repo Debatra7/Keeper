@@ -8,6 +8,12 @@ import {
   widgetSchema,
   parseOrThrow,
 } from '../shared/validation/schemas';
+import {
+  DEFAULT_SHORTCUTS,
+  findShortcutAction,
+  readShortcutBindings,
+  saveShortcutBindings,
+} from '../shared/hooks/useKeyboardShortcuts';
 
 test('normalizeUrl keeps meaningful query params', () => {
   assert.equal(
@@ -78,4 +84,51 @@ test('collectionSchema + widgetSchema', () => {
   assert.throws(() =>
     parseOrThrow(widgetSchema, { widgetType: 'clock', x: 0, y: 0, width: 10, height: 10 })
   );
+});
+
+// --- Keyboard shortcuts -------------------------------------------------
+
+const shortcutStore = new Map<string, string>();
+(globalThis as Record<string, unknown>).localStorage = {
+  getItem: (k: string) => shortcutStore.get(k) ?? null,
+  setItem: (k: string, v: string) => void shortcutStore.set(k, v),
+  removeItem: (k: string) => void shortcutStore.delete(k),
+};
+
+test('shortcut defaults and exact-modifier matching', () => {
+  const bindings = readShortcutBindings();
+  assert.deepEqual(bindings, DEFAULT_SHORTCUTS);
+  const ev = (key: string, ctrl: boolean, shift = false, alt = false) => ({
+    key,
+    ctrl,
+    shift,
+    alt,
+  });
+  assert.equal(findShortcutAction(bindings, ev('k', true)), 'search');
+  assert.equal(findShortcutAction(bindings, ev('K', true)), 'search'); // case-insensitive
+  assert.equal(findShortcutAction(bindings, ev('h', true, true)), 'dashboard');
+  assert.equal(findShortcutAction(bindings, ev('a', true, true)), 'add-site');
+  assert.equal(findShortcutAction(bindings, ev(',', true)), 'settings');
+  assert.equal(findShortcutAction(bindings, ev('/', true)), 'help');
+  // Modifiers must match exactly — no partial hits.
+  assert.equal(findShortcutAction(bindings, ev('k', true, true)), null);
+  assert.equal(findShortcutAction(bindings, ev('k', false)), null);
+  assert.equal(findShortcutAction(bindings, ev('k', true, false, true)), null);
+  assert.equal(findShortcutAction(bindings, ev('x', true)), null);
+});
+
+test('custom shortcut bindings persist and take precedence', () => {
+  const custom = { ...DEFAULT_SHORTCUTS, search: { key: 's', ctrl: true, shift: false, alt: true } };
+  saveShortcutBindings(custom);
+  const bindings = readShortcutBindings();
+  assert.deepEqual(bindings.search, { key: 's', ctrl: true, shift: false, alt: true });
+  assert.equal(
+    findShortcutAction(bindings, { key: 's', ctrl: true, shift: false, alt: true }),
+    'search'
+  );
+  assert.equal(findShortcutAction(bindings, { key: 'k', ctrl: true, shift: false, alt: false }), null);
+  // Corrupt storage falls back to defaults.
+  shortcutStore.set('keeper-shortcuts', '{not json');
+  assert.deepEqual(readShortcutBindings(), DEFAULT_SHORTCUTS);
+  shortcutStore.clear();
 });

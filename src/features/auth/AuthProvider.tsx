@@ -9,7 +9,8 @@ import {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../../infrastructure/supabase/client';
-import { kvGet, kvSet, kvDelete } from '../../infrastructure/local-store/db';
+import { kvGet, kvSet, kvDelete, db } from '../../infrastructure/local-store/db';
+import { saveProfile } from '../../infrastructure/local-store/writes';
 import {
   ensureDeviceRegistered,
   hydrateFromServer,
@@ -23,7 +24,8 @@ import {
   discardLocalWorkspace,
   hasLocalWorkspaceData,
 } from '../merge/service';
-import { ANON_DATA_MARKER } from '../../shared/constants/config';
+import { runDueCheckpoint } from '../checkpoints/service';
+import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
 
 export type AuthMode = 'loading' | 'anonymous' | 'authenticated';
 
@@ -37,7 +39,12 @@ interface AuthCtx {
   email: string | null;
   pendingMerge: PendingMerge | null;
   signInEmail: (email: string, password: string) => Promise<void>;
-  signUpEmail: (email: string, password: string) => Promise<void>;
+  signUpEmail: (
+    email: string,
+    password: string,
+    displayName?: string
+  ) => Promise<{ confirmationRequired: boolean }>;
+  resendConfirmation: (email: string) => Promise<void>;
   signInOAuth: (provider: 'google' | 'github') => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
@@ -62,52 +69,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const email = user?.email ?? null;
 
-  const bootstrap = useCallback(async (session: Session | null) => {
-    if (!isSupabaseConfigured || !supabase) {
-      setMode('anonymous');
-      return;
+  // Seed the profile display name from auth metadata (signup field or OAuth
+  // profile) when the workspace doesn't have one yet.
+  const seedProfileName = useCallback(async (u: User | null) => {
+    if (!u) return;
+    const metaName = [
+      u.user_metadata?.display_name,
+      u.user_metadata?.full_name,
+      u.user_metadata?.name,
+    ].find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+    if (!metaName) return;
+    const prof = await db.profile.get('self');
+    if (!prof?.displayName?.trim()) {
+      await saveProfile({ displayName: metaName.trim().slice(0, 200) });
     }
-    if (!session) {
-      await kvDelete('authUserId');
-      setUser(null);
-      setMode('anonymous');
-      return;
-    }
-    const uid = session.user.id;
-    setUser(session.user);
-    await kvSet('authUserId', uid);
-    setMode('authenticated');
-
-    if (bootstrappedFor.current === uid) return;
-    bootstrappedFor.current = uid;
-
-    await initSyncEngine();
-    await ensureDeviceRegistered();
-
-    const hadAnonData = (await kvGet<boolean>(ANON_DATA_MARKER)) || (await hasLocalWorkspaceData());
-    if (hadAnonData) {
-      // spec §3: preview merge before applying anything
-      const preview = await buildMergePreview();
-      const hasAnything =
-        preview.bookmarks.import +
-          preview.bookmarks.duplicates +
-          preview.collections.import +
-          preview.collections.duplicates +
-          preview.widgets +
-          preview.lists +
-          preview.themes >
-        0;
-      if (hasAnything) {
-        setPendingMerge({ preview });
-        return; // wait for user decision
-      }
-    }
-    await hydrateFromServer();
-    await kvSet('syncCursor', 0);
-    await pullChanges();
-    await syncNow();
-    await kvDelete(ANON_DATA_MARKER);
   }, []);
+
+  const bootstrap = useCallback(
+    async (session: Session | null) => {
+      if (!isSupabaseConfigured || !supabase) {
+        setMode('anonymous');
+        return;
+      }
+      if (!session) {
+        await kvDelete('authUserId');
+        setUser(null);
+        setMode('anonymous');
+        return;
+      }
+      const uid = session.user.id;
+      setUser(session.user);
+      await kvSet('authUserId', uid);
+      setMode('authenticated');
+
+      if (bootstrappedFor.current === uid) return;
+      bootstrappedFor.current = uid;
+
+      await initSyncEngine();
+      await ensureDeviceRegistered();
+
+      // Only data explicitly marked as anonymous-local may trigger a merge.
+      // Hydrated/synced workspace rows must never be mistaken for anonymous data.
+      const markedAnonymous = (await kvGet<boolean>(ANON_DATA_MARKER)) === true;
+      const hadAnonData = markedAnonymous && (await hasLocalWorkspaceData());
+      if (hadAnonData) {
+        // spec §3: preview merge before applying anything
+        const preview = await buildMergePreview();
+        // Only prompt when local data would actually add something new —
+        // pure duplicates of cloud content are not a mismatch worth merging.
+        const hasAnything =
+          preview.bookmarks.import +
+            preview.collections.import +
+            preview.widgets +
+            preview.lists +
+            preview.themes >
+          0;
+        if (hasAnything) {
+          setPendingMerge({ preview });
+          return; // wait for user decision
+        }
+      }
+      await hydrateFromServer();
+      await pullChanges();
+      await syncNow();
+      await seedProfileName(session.user);
+      await kvDelete(ANON_DATA_MARKER);
+      await kvSet(WORKSPACE_OWNER_KEY, uid);
+    },
+    [seedProfileName]
+  );
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
@@ -122,15 +152,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Scheduled checkpoints run while signed in (spec §13 retention caps at 10).
+  useEffect(() => {
+    if (mode !== 'authenticated') return;
+    void runDueCheckpoint();
+    const t = setInterval(() => void runDueCheckpoint(), 60_000);
+    return () => clearInterval(t);
+  }, [mode]);
+
   const signInEmail = useCallback(async (email: string, password: string) => {
     if (!supabase) throw new Error('supabase_not_configured');
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
   }, []);
 
-  const signUpEmail = useCallback(async (email: string, password: string) => {
+  const signUpEmail = useCallback(async (email: string, password: string, displayName?: string) => {
     if (!supabase) throw new Error('supabase_not_configured');
-    const { error } = await supabase.auth.signUp({ email, password });
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: displayName ? { data: { display_name: displayName } } : undefined,
+    });
+    if (error) throw error;
+    // No session means the project requires email confirmation before sign-in.
+    return { confirmationRequired: !data.session };
+  }, []);
+
+  const resendConfirmation = useCallback(async (email: string) => {
+    if (!supabase) throw new Error('supabase_not_configured');
+    const { error } = await supabase.auth.resend({ type: 'signup', email });
     if (error) throw error;
   }, []);
 
@@ -167,19 +217,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMode('anonymous');
   }, []);
 
-  const completeMerge = useCallback(async (m: 'merge' | 'replace' | 'discard') => {
-    setPendingMerge(null);
-    if (m === 'discard') {
-      await discardLocalWorkspace();
-      await hydrateFromServer();
-      await kvSet('syncCursor', 0);
-      await pullChanges();
-      await syncNow();
-    } else {
-      await applyMerge(m);
-    }
-    await kvDelete(ANON_DATA_MARKER);
-  }, []);
+  const completeMerge = useCallback(
+    async (m: 'merge' | 'replace' | 'discard') => {
+      setPendingMerge(null);
+      if (m === 'discard') {
+        await discardLocalWorkspace();
+        await hydrateFromServer();
+        await pullChanges();
+        await syncNow();
+      } else {
+        await applyMerge(m);
+      }
+      if (supabase) {
+        const { data } = await supabase.auth.getUser();
+        await seedProfileName(data.user);
+      }
+      await kvDelete(ANON_DATA_MARKER);
+      const ownerId = await kvGet<string>('authUserId');
+      if (ownerId) await kvSet(WORKSPACE_OWNER_KEY, ownerId);
+    },
+    [seedProfileName]
+  );
 
   const cancelMerge = useCallback(() => setPendingMerge(null), []);
 
@@ -199,6 +257,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pendingMerge,
         signInEmail,
         signUpEmail,
+        resendConfirmation,
         signInOAuth,
         requestPasswordReset,
         updatePassword,

@@ -95,6 +95,8 @@ export const settingsSchema = z.object({
   wallpaperUrls: z.array(z.string().url().max(2048)).max(20).nullish(),
   locale: z.string().max(20).nullish(),
   timezone: z.string().max(60).nullish(),
+  timeFormat: z.enum(['12', '24']).nullish(),
+  dateStyle: z.enum(['short', 'medium', 'long', 'full']).nullish(),
   accessibility: z.record(z.string(), z.unknown()).default({}),
   shortcuts: z.record(z.string(), z.unknown()).default({}),
 });

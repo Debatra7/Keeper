@@ -7,14 +7,17 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Info, Trash2, X } from 'lucide-react';
+import { SlideToConfirm } from './SlideToConfirm';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useGsapOverlay } from '../hooks/useGsap';
 
-// Promise-based confirmation dialog — replaces window.confirm so destructive
-// actions get a styled, accessible prompt instead of a blocking native dialog.
+// Promise-based confirmation + alert dialogs — replace window.confirm /
+// window.alert so messages get a styled, accessible prompt instead of a
+// blocking native dialog.
 
 export type ConfirmTone = 'danger' | 'warning';
+export type DialogTone = ConfirmTone | 'info';
 
 export interface ConfirmOptions {
   title: string;
@@ -22,21 +25,47 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: ConfirmTone;
+  /** Require dragging the confirm control instead of a single click. */
+  slideToConfirm?: boolean;
 }
 
-interface Request extends ConfirmOptions {
+export interface AlertOptions {
+  title: string;
+  message?: string;
+  okLabel?: string;
+  tone?: DialogTone;
+}
+
+interface Request {
+  kind: 'confirm' | 'alert';
+  title: string;
+  message?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  okLabel?: string;
+  tone?: DialogTone;
+  slideToConfirm?: boolean;
   resolve: (ok: boolean) => void;
 }
 
-const Ctx = createContext<((opts: ConfirmOptions) => Promise<boolean>) | null>(null);
+const Ctx = createContext<{
+  confirm: (opts: ConfirmOptions) => Promise<boolean>;
+  alert: (opts: AlertOptions) => Promise<void>;
+} | null>(null);
 
 export function useConfirm() {
   const c = useContext(Ctx);
   if (!c) throw new Error('useConfirm outside provider');
-  return c;
+  return c.confirm;
 }
 
-const TONE_STYLES: Record<ConfirmTone, { icon: string; button: string }> = {
+export function useAlert() {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('useAlert outside provider');
+  return c.alert;
+}
+
+const TONE_STYLES: Record<DialogTone, { icon: string; button: string }> = {
   danger: {
     icon: 'border-red-400/30 bg-red-400/10 text-red-400',
     button: 'border border-red-400/40 bg-red-400/15 text-red-300 hover:bg-red-400/25',
@@ -45,6 +74,16 @@ const TONE_STYLES: Record<ConfirmTone, { icon: string; button: string }> = {
     icon: 'border-amber-400/30 bg-amber-400/10 text-amber-400',
     button: 'border border-amber-400/40 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25',
   },
+  info: {
+    icon: 'border-sky-400/30 bg-sky-400/10 text-sky-400',
+    button: 'border border-sky-400/40 bg-sky-400/15 text-sky-300 hover:bg-sky-400/25',
+  },
+};
+
+const ICONS: Record<DialogTone, typeof Trash2> = {
+  danger: Trash2,
+  warning: AlertTriangle,
+  info: Info,
 };
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
@@ -55,7 +94,17 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback((opts: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
-      setRequest({ ...opts, resolve });
+      setRequest({ kind: 'confirm', ...opts, resolve });
+    });
+  }, []);
+
+  const alert = useCallback((opts: AlertOptions) => {
+    return new Promise<void>((resolve) => {
+      setRequest({
+        kind: 'alert',
+        ...opts,
+        resolve: () => resolve(),
+      });
     });
   }, []);
 
@@ -73,12 +122,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', h);
   }, [request, settle]);
 
-  const tone = request?.tone ?? 'danger';
+  const tone = request?.tone ?? (request?.kind === 'alert' ? 'info' : 'danger');
   const styles = TONE_STYLES[tone];
-  const Icon = tone === 'danger' ? Trash2 : AlertTriangle;
+  const Icon = ICONS[tone];
 
   return (
-    <Ctx.Provider value={confirm}>
+    <Ctx.Provider value={{ confirm, alert }}>
       {children}
       {request && (
         <div
@@ -94,9 +143,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             aria-modal="true"
             aria-labelledby="confirm-title"
           >
-            <button className="modal-close" onClick={() => settle(false)} aria-label="Cancel">
-              <X size={17} />
-            </button>
+            {request.kind === 'confirm' && (
+              <button className="modal-close" onClick={() => settle(false)} aria-label="Cancel">
+                <X size={17} />
+              </button>
+            )}
             <div
               className={`mb-4 grid h-10 w-10 place-items-center rounded-xl border ${styles.icon}`}
             >
@@ -104,18 +155,38 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             </div>
             <h2 id="confirm-title">{request.title}</h2>
             {request.message && <p className="whitespace-pre-line">{request.message}</p>}
-            <div className="modal-actions">
-              <button className="btn" onClick={() => settle(false)}>
-                {request.cancelLabel ?? 'Cancel'}
-              </button>
-              <button
-                className={`btn !min-h-[38px] !px-3 !text-[12px] ${styles.button}`}
-                onClick={() => settle(true)}
-                autoFocus
-              >
-                {request.confirmLabel ?? 'Confirm'}
-              </button>
-            </div>
+            {request.kind === 'confirm' && request.slideToConfirm ? (
+              <>
+                <div className="mt-4">
+                  <SlideToConfirm
+                    label={request.confirmLabel ?? 'Slide to confirm'}
+                    onConfirm={() => settle(true)}
+                  />
+                </div>
+                <div className="modal-actions">
+                  <button className="btn" onClick={() => settle(false)}>
+                    {request.cancelLabel ?? 'Cancel'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="modal-actions">
+                {request.kind === 'confirm' && (
+                  <button className="btn" onClick={() => settle(false)}>
+                    {request.cancelLabel ?? 'Cancel'}
+                  </button>
+                )}
+                <button
+                  className={`btn !min-h-[38px] !px-3 !text-[12px] ${styles.button}`}
+                  onClick={() => settle(true)}
+                  autoFocus
+                >
+                  {request.kind === 'alert'
+                    ? (request.okLabel ?? 'OK')
+                    : (request.confirmLabel ?? 'Confirm')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

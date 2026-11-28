@@ -2,10 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { Modal } from '../../../shared/components/Modal';
 import { saveCollection, deleteCollection } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
+import { ColorPicker } from '../../../shared/components/ColorPicker';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import type { Collection } from '../../../shared/types/domain';
 import { ACCENT_PALETTE } from '../../../shared/constants/config';
+import { systemAccentColor } from '../../../shared/utilities/core';
 
 export function CollectionForm({
   open,
@@ -21,7 +23,7 @@ export function CollectionForm({
   const { refreshLimits, isAnonymous } = useWorkspace();
   const [name, setName] = useState(collection?.name ?? '');
   const [description, setDescription] = useState(collection?.description ?? '');
-  const [color, setColor] = useState(collection?.color ?? ACCENT_PALETTE[0]);
+  const [color, setColor] = useState(collection?.color ?? '');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -80,18 +82,14 @@ export function CollectionForm({
         </div>
         <div>
           <label className="label-text">Color</label>
-          <div className="flex flex-wrap gap-2">
-            {ACCENT_PALETTE.map((c) => (
-              <button
-                type="button"
-                key={c}
-                className={`h-7 w-7 rounded-full border-2 transition ${color === c ? 'border-white scale-110' : 'border-transparent'}`}
-                style={{ background: c }}
-                onClick={() => setColor(c)}
-                aria-label={`Color ${c}`}
-              />
-            ))}
-          </div>
+          <ColorPicker
+            label="Collection color"
+            value={color}
+            onChange={setColor}
+            fallbackColor={systemAccentColor()}
+            systemDefault
+            presets={[...ACCENT_PALETTE]}
+          />
         </div>
         {isAnonymous && (
           <p className="text-[11px] text-[var(--muted)]">

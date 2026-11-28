@@ -68,7 +68,11 @@ Deno.serve(async (req: Request) => {
   }
 
   // --- Read server-side secret (never sent to browser) ---
-  const configuredKey = Deno.env.get('ADMIN_KEY');
+  // Trim: secrets pasted into dashboards/CLI sometimes pick up stray
+  // whitespace or a trailing newline, which would break exact matching.
+  const configuredKey = Deno.env.get('ADMIN_KEY')
+    ?.trim()
+    .replace(/^["']+|["']+$/g, '');
   if (!configuredKey) {
     console.error('ADMIN_KEY secret is not configured on this function');
     return new Response(JSON.stringify({ error: 'Admin auth not configured' }), {
@@ -81,8 +85,10 @@ Deno.serve(async (req: Request) => {
   const encoder = new TextEncoder();
   const a = encoder.encode(submittedKey.padEnd(256));
   const b = encoder.encode(configuredKey.padEnd(256));
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  let diff = a.length === b.length ? 0 : 1;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  }
 
   if (diff !== 0) {
     // Artificial 300 ms delay to slow brute-force

@@ -50,7 +50,7 @@ export function CollectionModal({
         label="Collection color"
         value={collectionColor}
         fallbackColor={defaultAccent}
-        allowNone
+        systemDefault
         presets={accentPalette}
         onChange={onColorChange}
       />

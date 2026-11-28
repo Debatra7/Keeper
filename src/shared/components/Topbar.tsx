@@ -170,16 +170,18 @@ export function Topbar({
             }
           />
         ) : (
-          <button
-            type="button"
-            className="sync-status-badge sync-nav-trigger paused"
-            data-context-menu="sync"
-            aria-label="Sign in to use cloud backup and sync"
-            title="Sign in to use cloud backup and sync"
-            onClick={onRequireAuth}
-          >
-            <LockKeyhole size={15} />
-          </button>
+          <div className="sync-badge-container">
+            <button
+              type="button"
+              className="sync-status-badge sync-nav-trigger paused"
+              data-context-menu="sync"
+              aria-label="Sign in to use cloud backup and sync"
+              title="Sign in to use cloud backup and sync"
+              onClick={onRequireAuth}
+            >
+              <LockKeyhole size={15} />
+            </button>
+          </div>
         )}
       </div>
     </header>

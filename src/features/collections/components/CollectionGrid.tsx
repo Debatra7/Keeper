@@ -34,7 +34,7 @@ export function CollectionGrid({
         setNodeRef(node);
         gridRef.current = node;
       }}
-      className={`sites-grid grid flex-1 content-start justify-start grid-cols-[repeat(auto-fill,minmax(115px,125px))] gap-[14px] pt-[14px] max-[760px]:grid-cols-[repeat(auto-fill,minmax(105px,115px))] max-[760px]:gap-3 max-[430px]:grid-cols-[repeat(auto-fill,minmax(100px,108px))] max-[430px]:gap-[10px] ${isOver ? 'drop-target' : ''}`}
+      className={`sites-grid relative grid flex-1 content-start justify-start grid-cols-[repeat(auto-fill,minmax(115px,125px))] gap-[14px] pt-[14px] max-[760px]:grid-cols-[repeat(auto-fill,minmax(105px,115px))] max-[760px]:gap-3 max-[430px]:grid-cols-[repeat(auto-fill,minmax(100px,108px))] max-[430px]:gap-[10px] ${isOver ? 'drop-target' : ''}`}
     >
       <SortableContext
         items={collection.sites.map((site) => site.id)}

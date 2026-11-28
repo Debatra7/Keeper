@@ -18,6 +18,7 @@ import {
   useContextMenu,
 } from '../../../shared/components/AppContextMenu';
 import type { Theme } from '../../../shared/types/domain';
+import { useFormatters } from '../../../shared/utilities/region';
 
 // Saved themes (spec §8): versioned snapshots of customization, portable
 // via validated JSON files.
@@ -32,10 +33,15 @@ const THEME_KEYS = [
   'uiSize',
   'searchPosition',
   'wallpaperUrls',
+  'locale',
+  'timezone',
+  'timeFormat',
+  'dateStyle',
 ] as const;
 
 export function ThemesPanel() {
   const { settings, isAnonymous, refreshLimits } = useWorkspace();
+  const fmt = useFormatters();
   const toast = useToast();
   const contextMenu = useContextMenu();
   const themes = useLiveQuery(() => db.themes.filter((t) => !t.deletedAt).sortBy('updatedAt'), []);
@@ -73,6 +79,10 @@ export function ThemesPanel() {
       uiSize: d.uiSize ?? null,
       searchPosition: d.searchPosition ?? null,
       wallpaperUrls: d.wallpaperUrls ?? null,
+      locale: d.locale ?? null,
+      timezone: d.timezone ?? null,
+      timeFormat: d.timeFormat ?? null,
+      dateStyle: d.dateStyle ?? null,
     });
     toast('success', `Applied "${t.name}"`);
   };
@@ -165,7 +175,7 @@ export function ThemesPanel() {
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13.5px] font-semibold">{t.name}</div>
               <div className="text-[11px] text-[var(--muted)]">
-                v{t.themeVersion} · {new Date(t.updatedAt).toLocaleDateString()}
+                v{t.themeVersion} · {fmt.date(t.updatedAt)}
               </div>
             </div>
             <button className="btn !min-h-8 !px-2.5 !text-[12px]" onClick={() => void apply(t)}>

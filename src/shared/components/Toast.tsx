@@ -83,7 +83,7 @@ function ToastItem({ toast: t, onDismiss }: { toast: Toast; onDismiss: (id: numb
     const tween = gsap.fromTo(
       el,
       { autoAlpha: 0, x: 24, y: 8 },
-      { autoAlpha: 1, x: 0, y: 0, duration: 0.28, ease: 'power3.out', clearProps: 'all' }
+      { autoAlpha: 1, x: 0, y: 0, duration: 0.28, ease: 'power3.out', clearProps: 'opacity,visibility,transform' }
     );
     return () => {
       tween.kill();

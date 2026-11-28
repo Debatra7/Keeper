@@ -125,6 +125,8 @@ export interface UserSettings {
   wallpaperUrls?: string[] | null;
   locale?: string | null;
   timezone?: string | null;
+  timeFormat?: '12' | '24' | null;
+  dateStyle?: 'short' | 'medium' | 'long' | 'full' | null;
   accessibility: Record<string, unknown>;
   shortcuts: Record<string, unknown>;
   updatedAt: string;
@@ -162,9 +164,28 @@ export interface PendingMutation {
   data: Record<string, unknown>;
   clientTime: string;
   deviceId?: ID | null;
+  /** Monotonic local enqueue order; createdAt is only a display timestamp. */
+  seq?: number;
   attempts: number;
   lastError?: string | null;
+  lastAttemptAt?: string | null;
   createdAt: string;
+}
+
+/** A remote change that arrived while a local mutation for the same entity was pending. */
+export interface SyncConflict {
+  id: string;
+  entityType: EntityType;
+  entityId: ID;
+  scope: string;
+  cursor: number;
+  operation: MutationOp;
+  data: Record<string, unknown>;
+  pendingMutationIds: ID[];
+  status: 'pending' | 'resolved';
+  resolution?: 'local' | 'remote' | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface SyncMeta {

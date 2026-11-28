@@ -9,6 +9,7 @@ import type {
   Membership,
   PendingMutation,
   Profile,
+  SyncConflict,
   SyncMeta,
   Theme,
   UserSettings,
@@ -36,6 +37,7 @@ export class KeeperDB extends Dexie {
   >;
   kv!: Table<SyncMeta, string>;
   mutations!: Table<PendingMutation, string>;
+  conflicts!: Table<SyncConflict, string>;
   devices!: Table<DeviceInfo, string>;
   checkpoints!: Table<CheckpointMeta, string>;
 
@@ -58,6 +60,9 @@ export class KeeperDB extends Dexie {
       devices: 'id, lastSeenAt',
       checkpoints: 'id, createdAt',
     });
+    this.version(2).stores({
+      conflicts: 'id, entityType, entityId, status, createdAt',
+    });
   }
 }
 
@@ -79,8 +84,20 @@ export async function kvDelete(key: string) {
 }
 
 // ---- pending mutation queue ----
-export async function enqueueMutation(m: Omit<PendingMutation, 'attempts' | 'createdAt'>) {
-  const row: PendingMutation = { ...m, attempts: 0, createdAt: new Date().toISOString() };
+export async function enqueueMutation(
+  m: Omit<PendingMutation, 'attempts' | 'createdAt' | 'clientTime' | 'seq'> & {
+    clientTime?: string;
+    seq?: number;
+  }
+) {
+  const now = new Date().toISOString();
+  const row: PendingMutation = {
+    ...m,
+    clientTime: m.clientTime ?? now,
+    seq: m.seq,
+    attempts: 0,
+    createdAt: now,
+  };
   await db.mutations.put(row);
 }
 
