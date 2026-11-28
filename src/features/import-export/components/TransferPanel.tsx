@@ -234,7 +234,9 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
             <div className="mb-1 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <Download size={18} className="text-[var(--accent)]" />
-                <div className="text-[13.5px] font-semibold">Export collections</div>
+                <div className="text-[calc(13.5px_*_var(--font-scale,_1))] font-semibold">
+                  Export collections
+                </div>
               </div>
               <button
                 type="button"
@@ -245,7 +247,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                 <X size={13} />
               </button>
             </div>
-            <p className="mb-3 text-[11.5px] text-[var(--muted)]">
+            <p className="mb-3 text-[calc(11.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
               Pick one or more collections — they are bundled into a single portable file.
             </p>
             <div className="relative" ref={exportWrapRef}>
@@ -260,7 +262,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                 <span className="flex min-w-0 items-center gap-2 truncate">
                   {exportSel.size > 0 ? (
                     <>
-                      <span className="rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
+                      <span className="rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[calc(10.5px_*_var(--font-scale,_1))] font-semibold text-[var(--accent)]">
                         {exportSel.size}
                       </span>
                       <span className="truncate">
@@ -284,13 +286,13 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                   className={`mt-1.5 overflow-hidden p-1 ${dropdownMenuSurfaceClass}`}
                 >
                   <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-1.5">
-                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    <span className="text-[calc(10.5px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wider text-[var(--muted)]">
                       Collections
                     </span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        className="btn ghost !min-h-6 !px-2 !text-[10.5px]"
+                        className="btn ghost !min-h-6 !px-2 !text-[calc(10.5px_*_var(--font-scale,_1))]"
                         onClick={() => {
                           setExportSel(new Set((collections ?? []).map((c) => c.id)));
                           setExportConfirmed(false);
@@ -300,7 +302,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                       </button>
                       <button
                         type="button"
-                        className="btn ghost !min-h-6 !px-2 !text-[10.5px]"
+                        className="btn ghost !min-h-6 !px-2 !text-[calc(10.5px_*_var(--font-scale,_1))]"
                         onClick={() => {
                           setExportSel(new Set());
                           setExportConfirmed(false);
@@ -312,7 +314,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                   </div>
                   <div className="max-h-56 overflow-y-auto p-1">
                     {(collections ?? []).length === 0 && (
-                      <div className="px-3 py-4 text-center text-[12px] text-[var(--muted)]">
+                      <div className="px-3 py-4 text-center text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
                         No collections yet — create one first.
                       </div>
                     )}
@@ -323,7 +325,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                           key={c.id}
                           role="option"
                           aria-selected={checked}
-                          className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] text-[var(--text)] transition-colors hover:bg-white/[0.06]"
+                          className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[calc(12.5px_*_var(--font-scale,_1))] text-[var(--text)] transition-colors hover:bg-white/[0.06]"
                         >
                           <input
                             type="checkbox"
@@ -348,7 +350,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                             style={{ background: c.color ?? 'var(--accent)' }}
                           />
                           <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                          <span className="shrink-0 text-[10.5px] text-[var(--muted)]">
+                          <span className="shrink-0 text-[calc(10.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
                             {bookmarkCounts?.get(c.id) ?? 0}
                           </span>
                         </label>
@@ -356,12 +358,12 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                     })}
                   </div>
                   <div className="flex items-center justify-between border-t border-[var(--line)] px-3 py-2">
-                    <span className="text-[10.5px] text-[var(--muted)]">
+                    <span className="text-[calc(10.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
                       {exportSel.size} selected
                     </span>
                     <button
                       type="button"
-                      className="btn primary !min-h-7 !px-3 !text-[11px]"
+                      className="btn primary !min-h-7 !px-3 !text-[calc(11px_*_var(--font-scale,_1))]"
                       onClick={() => {
                         setExportOpen(false);
                         setExportConfirmed(true);
@@ -375,7 +377,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
             </div>
             {exportConfirmed && exportSel.size > 0 && (
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
-                <span className="text-[11.5px] text-[var(--muted)]">
+                <span className="text-[calc(11.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
                   {exportSel.size} collection{exportSel.size > 1 ? 's' : ''} selected
                 </span>
                 <button
@@ -442,8 +444,10 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
 
       {pendingImport && (
         <div className="panel mt-4 p-4">
-          <div className="mb-1 text-[13px] font-semibold">Import collections</div>
-          <p className="mb-3 text-[11.5px] text-[var(--muted)]">
+          <div className="mb-1 text-[calc(13px_*_var(--font-scale,_1))] font-semibold">
+            Import collections
+          </div>
+          <p className="mb-3 text-[calc(11.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
             This file contains {importCols.length} collection
             {importCols.length > 1 ? 's' : ''} — choose which to import.
           </p>
@@ -458,7 +462,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
               return (
                 <label
                   key={key}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] transition-colors hover:bg-white/5"
+                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[calc(12.5px_*_var(--font-scale,_1))] transition-colors hover:bg-white/5"
                 >
                   <input
                     type="checkbox"
@@ -507,10 +511,10 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
 
       {htmlPreview && (
         <div className="panel mt-4 p-4">
-          <div className="mb-2 text-[13px] font-semibold">
+          <div className="mb-2 text-[calc(13px_*_var(--font-scale,_1))] font-semibold">
             Preview: {htmlPreview.bookmarks.length} bookmarks, {htmlPreview.folders.length} folders
           </div>
-          <ul className="mb-3 max-h-40 overflow-y-auto text-[12px] text-[var(--muted)]">
+          <ul className="mb-3 max-h-40 overflow-y-auto text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
             {htmlPreview.bookmarks.slice(0, 30).map((b, i) => (
               <li key={i} className="truncate">
                 {b.folderPath.join(' / ') || '(root)'} → {b.name}
@@ -521,7 +525,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
             )}
           </ul>
           {htmlPreview.errors.length > 0 && (
-            <p className="mb-2 text-[11px] text-amber-400">
+            <p className="mb-2 text-[calc(11px_*_var(--font-scale,_1))] text-amber-400">
               {htmlPreview.errors.length} item(s) skipped during parse.
             </p>
           )}
@@ -543,7 +547,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
       )}
 
       {lastResult && (
-        <div className="panel mt-4 p-4 text-[12.5px]">
+        <div className="panel mt-4 p-4 text-[calc(12.5px_*_var(--font-scale,_1))]">
           <div className="mb-1 font-semibold">Last import result</div>
           <div className="text-[var(--muted)]">
             {lastResult.bookmarks} bookmarks · {lastResult.collections} collections ·{' '}
@@ -551,7 +555,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
             {lastResult.themes} themes · {lastResult.skipped} skipped
           </div>
           {lastResult.errors.length > 0 && (
-            <ul className="mt-2 list-inside list-disc text-[11px] text-amber-400">
+            <ul className="mt-2 list-inside list-disc text-[calc(11px_*_var(--font-scale,_1))] text-amber-400">
               {lastResult.errors.slice(0, 10).map((e, i) => (
                 <li key={i}>{e}</li>
               ))}

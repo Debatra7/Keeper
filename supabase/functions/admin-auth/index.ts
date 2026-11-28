@@ -15,7 +15,7 @@ import { createHmac } from 'node:crypto';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, apikey, x-admin-token',
 };
 
 /** Sign a payload so we can verify it later without a DB round-trip. */

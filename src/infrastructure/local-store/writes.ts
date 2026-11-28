@@ -446,6 +446,21 @@ export async function deleteWidget(id: string) {
   }
 }
 
+export type WidgetListItem = { id: string; name: string; url: string };
+
+// Appends a site to a 'list' widget's widget_data 'sites' entry.
+export async function appendWidgetListItem(
+  widgetId: string,
+  item: { name: string; url: string }
+): Promise<void> {
+  const key = widgetDataKey(widgetId, 'sites');
+  const existing = await db.widgetData.get(key);
+  const items = (existing?.data?.items as WidgetListItem[] | undefined) ?? [];
+  await saveWidgetData(widgetId, 'sites', {
+    items: [...items, { id: uuid(), ...item }],
+  });
+}
+
 export async function saveWidgetData(
   widgetId: string,
   dataKey: string,

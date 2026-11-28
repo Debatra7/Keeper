@@ -120,7 +120,7 @@ export interface UserSettings {
   backgroundColor2?: string | null;
   backgroundImage?: ImageRef;
   fontFamily?: string | null;
-  uiSize?: 'small' | 'medium' | 'large' | null;
+  uiSize?: 'small' | 'medium' | 'large' | 'xlarge' | null;
   searchPosition?: { x: number; y: number } | null;
   wallpaperUrls?: string[] | null;
   locale?: string | null;

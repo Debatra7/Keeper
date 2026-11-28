@@ -261,7 +261,7 @@ export function SyncStatusBadge({
             />
 
             {!syncState.cloudBackupEnabled && syncState.pendingCount > 0 && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-[11px] leading-snug text-amber-200/90">
+              <div className="flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-[calc(11px_*_var(--font-scale,_1))] leading-snug text-amber-200/90">
                 <AlertCircle size={13} className="mt-px shrink-0" />
                 <span>
                   {syncState.pendingCount} change{syncState.pendingCount === 1 ? '' : 's'} queued —

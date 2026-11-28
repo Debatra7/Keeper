@@ -2,7 +2,7 @@
 @layer theme, base, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
-@source inline("widget-calendar alignment-guide-x alignment-guide-y toast-success toast-warning toast-error toast-info");
+@source inline("widget-calendar alignment-guide-x alignment-guide-y alignment-guide-center toast-success toast-warning toast-error toast-info");
 
 @theme inline {
   --color-background: var(--bg);
@@ -167,7 +167,7 @@
 }
 @utility collection-tab {
   padding: 10px 13px;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale, 1));
   display: flex;
   align-items: center;
   gap: 9px;
@@ -176,7 +176,7 @@
   color: var(--muted);
   border-radius: 7px;
   padding: 9px 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   white-space: nowrap;
   transition: 0.2s;
   &:hover {
@@ -192,7 +192,7 @@
   }
   @variant max-[430px] {
     gap: 6px;
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
   }
   &.selected {
     background: rgba(255, 255, 255, 0.09);
@@ -275,7 +275,7 @@
 }
 @utility add-collection {
   padding: 10px 13px;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale, 1));
   display: flex;
   align-items: center;
   gap: 9px;
@@ -284,7 +284,7 @@
   color: var(--muted);
   border-radius: 7px;
   padding: 9px 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   white-space: nowrap;
   transition: 0.2s;
   &:hover {
@@ -643,9 +643,9 @@
 @utility modal-eyebrow {
   font-family: 'DM Mono', monospace;
   letter-spacing: 1.4px;
-  font-size: 9px;
+  font-size: calc(9px * var(--font-scale, 1));
   color: var(--muted);
-  font-size: 8px;
+  font-size: calc(8px * var(--font-scale, 1));
   letter-spacing: 1.3px;
   color: #839184;
   color: #aeb0b7;
@@ -653,22 +653,22 @@
 @utility field-label {
   font-family: 'DM Mono', monospace;
   letter-spacing: 1.4px;
-  font-size: 9px;
+  font-size: calc(9px * var(--font-scale, 1));
   color: var(--muted);
   display: block;
-  font-size: 8px;
+  font-size: calc(8px * var(--font-scale, 1));
   letter-spacing: 1.1px;
   margin: 17px 0 7px;
 }
 @utility card-index {
   font-family: 'DM Mono', monospace;
   letter-spacing: 1.4px;
-  font-size: 9px;
+  font-size: calc(9px * var(--font-scale, 1));
   color: var(--muted);
   position: absolute;
   bottom: 17px;
   right: 17px;
-  font-size: 8px;
+  font-size: calc(8px * var(--font-scale, 1));
   opacity: 0.5;
   display: none;
 }
@@ -701,7 +701,7 @@
     font-weight: 500;
   }
   & h1 {
-    font-size: clamp(48px, 6vw, 76px);
+    font-size: calc(clamp(48px, 6vw, 76px) * var(--font-scale, 1));
     line-height: 1.08;
     margin: 26px 0 16px;
   }
@@ -714,7 +714,7 @@
   }
   @variant max-[760px] {
     & h1 {
-      font-size: 53px;
+      font-size: calc(53px * var(--font-scale, 1));
     }
   }
   & h1 em {
@@ -756,7 +756,7 @@
     outline: 0;
     background: transparent;
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale, 1));
   }
   & input::placeholder {
     color: #a2a7a3;
@@ -782,7 +782,7 @@
   }
   @variant max-[760px] {
     & input {
-      font-size: 11px;
+      font-size: calc(11px * var(--font-scale, 1));
     }
   }
   @variant max-[760px] {
@@ -911,7 +911,7 @@
   border-radius: 6px;
   background: transparent;
   text-align: left;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   &:hover {
     background: var(--surface-soft);
   }
@@ -937,7 +937,7 @@
   border-radius: 6px;
   background: transparent;
   text-align: left;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   &:hover {
     background: var(--surface-soft);
   }
@@ -949,7 +949,7 @@
 }
 @utility search-no-results {
   padding: 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   color: var(--muted);
 }
 @utility collection-page {
@@ -1028,7 +1028,7 @@
   border-radius: 6px;
   background: #405947;
   color: #fff;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   transition: 0.2s;
   white-space: nowrap;
   &:hover {
@@ -1037,7 +1037,7 @@
   @variant max-[760px] {
     height: 37px;
     padding: 0 10px;
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
   }
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.055);
@@ -1157,12 +1157,12 @@
     background: var(--surface);
   }
   & strong {
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale, 1));
     color: var(--text);
     font-weight: 500;
   }
   & > span:last-child {
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
   }
   @variant max-[760px] {
     height: 145px;
@@ -1173,7 +1173,7 @@
   flex-direction: row;
   gap: 8px;
   & strong {
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
   }
   & > span:last-child {
     display: none;
@@ -1301,7 +1301,7 @@
 }
 @utility site-name {
   margin-top: auto;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   font-weight: 600;
   max-width: 90%;
   overflow: hidden;
@@ -1309,16 +1309,16 @@
   white-space: nowrap;
   margin: 0;
   max-width: calc(100% - 25px);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   max-width: 100%;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   text-align: center;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   line-height: 1.2;
 }
 @utility site-url {
   margin-top: 5px;
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   color: var(--muted);
   display: none;
 }
@@ -1395,7 +1395,7 @@
   box-shadow: 0 20px 80px #0003;
   & h2 {
     font-family: 'Playfair Display', serif;
-    font-size: 28px;
+    font-size: calc(28px * var(--font-scale, 1));
     line-height: 1.1;
     font-weight: 500;
     letter-spacing: -0.5px;
@@ -1403,7 +1403,7 @@
   }
   & > p {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale, 1));
     margin: 0 0 23px;
   }
   @variant max-[760px] {
@@ -1436,7 +1436,7 @@
   }
   @variant max-[500px] {
     & h2 {
-      font-size: 24px;
+      font-size: calc(24px * var(--font-scale, 1));
     }
   }
   font-size: calc(var(--text-sm) * var(--font-scale, 1));
@@ -1472,7 +1472,7 @@
   padding: 0 12px;
   color: var(--text);
   outline: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   &:focus {
     border-color: #96a998;
     box-shadow: 0 0 0 3px #95ae9922;
@@ -1504,11 +1504,11 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
 }
 @utility context-menu {
   position: fixed;
@@ -1613,7 +1613,7 @@
 }
 @utility settings-choice {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
   gap: 4px;
   padding: 3px;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -1626,7 +1626,7 @@
     border-radius: 5px;
     background: transparent;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
     text-transform: capitalize;
   }
   & button.chosen {
@@ -1642,7 +1642,7 @@
     display: block;
     margin-bottom: 7px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
   }
 }
 @utility color-picker {
@@ -1843,7 +1843,7 @@
   place-items: center;
   padding: 8px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   text-align: center;
 }
 @utility wallpaper-delete {
@@ -1881,7 +1881,7 @@
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.07);
   color: var(--text);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   cursor: pointer;
   & input {
     display: none;
@@ -1891,13 +1891,13 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
 }
 @utility settings-help {
   display: block;
   margin-top: 7px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: calc(9px * var(--font-scale, 1));
   line-height: 1.5;
 }
 @utility settings-modal {
@@ -1912,13 +1912,13 @@
   font-size: calc(var(--text-sm) * var(--font-scale, 1));
   line-height: var(--leading-copy);
   & .settings-page-heading .modal-eyebrow {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     font-weight: 600;
     letter-spacing: 1.2px;
   }
   & .settings-title {
     font-family: var(--ui-font, 'DM Sans', sans-serif);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     font-weight: 700;
     line-height: 1.4;
     letter-spacing: 0.08em;
@@ -1934,64 +1934,64 @@
   }
   & :is(.settings-help, .collection-settings-empty) {
     font-family: var(--ui-font, 'DM Sans', sans-serif);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     line-height: var(--leading-copy);
   }
   & .settings-help {
     color: var(--muted);
   }
   & :is(.collection-setting-label, .size-control > span, .background-colors > div > span) {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     font-weight: 550;
     line-height: 1.4;
     color: var(--text);
   }
   & .settings-input {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     line-height: 1.4;
   }
   & .field {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     line-height: 1.4;
   }
   & .settings-choice button {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     font-weight: 550;
     line-height: 1.2;
   }
   & .upload-button {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     font-weight: 550;
   }
   & .text-button {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     font-weight: 550;
   }
   & .data-actions .primary-button {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     font-weight: 550;
   }
   & .data-settings > p {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     line-height: var(--leading-copy);
   }
   & .checkpoint-list li {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     line-height: 1.4;
   }
   & .checkpoint-list time {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
   }
   & .profile-auth strong {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     font-weight: 600;
   }
   & .profile-auth small {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     line-height: var(--leading-copy);
   }
   & .settings-actions .cancel-button {
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
   }
   & :is(button, select, input) {
     font-family: var(--ui-font, 'DM Sans', sans-serif);
@@ -2048,7 +2048,7 @@
   gap: 9px;
   padding: 0 12px 22px;
   color: var(--text);
-  font-size: var(--text-md);
+  font-size: calc(var(--text-md) * var(--font-scale, 1));
   font-weight: 650;
   letter-spacing: -0.2px;
   & svg {
@@ -2069,7 +2069,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: calc(var(--text-sm) * var(--font-scale, 1));
   font-weight: 500;
   text-align: left;
   transition:
@@ -2133,7 +2133,7 @@
   border-radius: 7px;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   font-weight: 500;
   text-align: left;
   transition:
@@ -2161,7 +2161,7 @@
   border-radius: 7px;
   background: transparent;
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: calc(var(--text-sm) * var(--font-scale, 1));
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -2186,14 +2186,14 @@
 @utility settings-page-heading {
   padding: 0 0 24px;
   & h2 {
-    font-size: var(--text-xl);
+    font-size: calc(var(--text-xl) * var(--font-scale, 1));
     line-height: var(--leading-tight);
     letter-spacing: -0.7px;
     font-weight: 650;
     margin: 8px 0 7px;
   }
   & p {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     color: var(--muted);
     margin: 0;
     line-height: var(--leading-copy);
@@ -2203,7 +2203,7 @@
   }
   @variant max-[600px] {
     & h2 {
-      font-size: 24px;
+      font-size: calc(24px * var(--font-scale, 1));
     }
   }
 }
@@ -2220,14 +2220,14 @@
   animation: rise 0.18s ease-out;
   & h2 {
     margin: 9px 0 7px;
-    font-size: 24px;
+    font-size: calc(24px * var(--font-scale, 1));
     font-weight: 600;
     letter-spacing: -0.5px;
   }
   & > p {
     margin: 0;
     color: rgba(255, 255, 255, 0.62);
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale, 1));
     line-height: 1.65;
   }
   @variant max-[500px] {
@@ -2364,14 +2364,14 @@
   display: block;
   margin-top: 17px;
   color: var(--text);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   & .settings-input {
     margin-top: 8px;
   }
 }
 @utility collection-settings-empty {
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   line-height: 1.6;
 }
 @utility toast-stack {
@@ -2401,7 +2401,7 @@
   -webkit-backdrop-filter: blur(22px) saturate(140%);
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.35);
   color: #f3f4f6;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   animation: rise 0.2s ease-out;
   pointer-events: auto;
   & > span {
@@ -2486,7 +2486,7 @@
   border-radius: 7px;
   background: rgba(248, 113, 113, 0.14);
   color: #fca5a5;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   &:hover {
     background: rgba(248, 113, 113, 0.22);
   }
@@ -2500,7 +2500,7 @@
   & p {
     margin: 6px 0 12px;
     color: rgba(255, 255, 255, 0.62);
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale, 1));
   }
 }
 @utility local-wipe-dialog {
@@ -2516,7 +2516,7 @@
     background: rgba(248, 113, 113, 0.16);
   }
   & h2 {
-    font-size: 27px;
+    font-size: calc(27px * var(--font-scale, 1));
     line-height: 1.2;
   }
   & > p strong {
@@ -2555,13 +2555,13 @@
     display: block;
   }
   & strong {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     font-weight: 600;
   }
   & small {
     margin-top: 4px;
     color: var(--muted);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     line-height: var(--leading-copy);
   }
 }
@@ -2592,7 +2592,7 @@
   flex: none;
   height: 36px;
   padding: 0 11px;
-  font-size: var(--text-xs);
+  font-size: calc(var(--text-xs) * var(--font-scale, 1));
 }
 @utility profile-benefits {
   margin: 16px 0 0;
@@ -2601,7 +2601,7 @@
   color: var(--muted);
   & li {
     padding-left: 3px;
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) * var(--font-scale, 1));
     line-height: 1.5;
   }
   & li + li {
@@ -2618,7 +2618,7 @@
     padding: 18px 0;
     cursor: pointer;
     color: var(--text);
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-sm) * var(--font-scale, 1));
     font-weight: 600;
   }
   & > summary::marker {
@@ -2628,7 +2628,7 @@
 @utility collection-font-dropdown {
   margin-top: 17px;
   color: var(--text);
-  font-size: var(--text-sm);
+  font-size: calc(var(--text-sm) * var(--font-scale, 1));
   & > summary {
     cursor: pointer;
     font-weight: 550;
@@ -2676,7 +2676,7 @@
 @utility profile-password-message {
   margin: 12px 0;
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: calc(var(--text-xs) * var(--font-scale, 1));
   line-height: var(--leading-copy);
 }
 @utility auth-screen {
@@ -2700,14 +2700,14 @@
   backdrop-filter: blur(24px);
   & h1 {
     margin: 9px 0 6px;
-    font-size: 27px;
+    font-size: calc(27px * var(--font-scale, 1));
     font-weight: 550;
     letter-spacing: -0.7px;
   }
   & > p {
     margin: 0 0 24px;
     color: var(--muted, rgba(255, 255, 255, 0.55));
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale, 1));
   }
   & .field {
     width: 100%;
@@ -2716,7 +2716,7 @@
   & .auth-message {
     margin: 14px 0 5px;
     color: #fca5a5;
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
     line-height: 1.5;
   }
   @variant max-[480px] {
@@ -2783,7 +2783,7 @@
   border: 0;
   background: transparent;
   color: var(--muted, rgba(255, 255, 255, 0.58));
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   cursor: pointer;
   &:hover {
     color: var(--text, #fff);
@@ -2793,7 +2793,7 @@
   display: block;
   margin: -9px 0 15px;
   color: var(--muted, rgba(255, 255, 255, 0.55));
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
 }
 /* Auth overlay sits above all page chrome (topbar, search, FABs) and in-app
    floating UI — the login modal is meant to be the topmost surface. */
@@ -2831,7 +2831,7 @@
   & > p {
     max-width: 470px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
     line-height: 1.65;
   }
 
@@ -2859,7 +2859,7 @@
     display: block;
     max-width: 470px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
     line-height: 1.45;
   }
 
@@ -2883,7 +2883,7 @@
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.035);
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   & strong {
     color: var(--text);
     font:
@@ -2904,7 +2904,7 @@
     gap: 8px;
     padding: 0 13px;
     border-radius: 7px;
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
   }
   & .upload-button {
     height: 38px;
@@ -2914,7 +2914,7 @@
     gap: 8px;
     padding: 0 13px;
     border-radius: 7px;
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
   }
   & .upload-button {
     border: 1px solid rgba(255, 255, 255, 0.13);
@@ -2964,7 +2964,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   align-items: center;
   gap: 6px;
   white-space: nowrap;
@@ -3002,7 +3002,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3015,7 +3015,7 @@
   & > div > p {
     margin: 5px 0 0;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
   }
 }
 @utility sync-status-badge {
@@ -3027,7 +3027,7 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   font-family: 'DM Mono', monospace;
   cursor: pointer;
   transition: all 0.18s ease;
@@ -3089,7 +3089,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   font-weight: 600;
   color: var(--text);
 }
@@ -3118,13 +3118,13 @@
   border-radius: 8px;
   & strong {
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale, 1));
     font-weight: 600;
     color: var(--text);
   }
   & small {
     display: block;
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
     color: var(--muted);
     margin-top: 2px;
   }
@@ -3189,7 +3189,7 @@
   background: rgba(255, 255, 255, 0.04);
   border: 1px dashed rgba(255, 255, 255, 0.1);
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   margin-top: 8px;
 }
 @utility sync-issue-card {
@@ -3214,7 +3214,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   font-weight: 600;
 }
 @utility sync-issue-copy {
@@ -3240,7 +3240,7 @@
 }
 @utility sync-issue-message {
   margin: 0;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   line-height: 1.45;
   color: var(--text);
 }
@@ -3248,7 +3248,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   color: var(--muted);
   line-height: 1.4;
 }
@@ -3257,7 +3257,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 9px;
+  font-size: calc(9px * var(--font-scale, 1));
   font-family: 'DM Mono', monospace;
   color: var(--muted);
   margin-top: 2px;
@@ -3287,11 +3287,11 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   color: var(--muted);
 }
 @utility sync-stat-value {
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   font-weight: 500;
   color: var(--text);
   font-family: 'DM Mono', monospace;
@@ -3333,7 +3333,7 @@
 @utility sync-popover-settings-btn {
   height: 32px;
   padding: 0 10px;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   order: 0;
   width: auto;
   min-width: 112px;
@@ -3353,7 +3353,7 @@
 @utility sync-popover-now-btn {
   height: 32px;
   padding: 0 12px;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   &:disabled {
     background: rgba(255, 255, 255, 0.08) !important;
     border-color: rgba(255, 255, 255, 0.08) !important;
@@ -3389,7 +3389,7 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: calc(9px * var(--font-scale, 1));
   white-space: nowrap;
 }
 @utility checkpoint-empty {
@@ -3412,7 +3412,7 @@
     gap: 8px;
     padding: 9px 0;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
   }
   & li > div {
     display: flex;
@@ -3447,7 +3447,7 @@
     justify-content: space-between;
     padding: 8px 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
   }
 
   & li span {
@@ -3472,7 +3472,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   & span {
     color: var(--muted);
     text-align: right;
@@ -3538,18 +3538,18 @@
 }
 @utility kb-plus {
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   line-height: 1;
 }
 @utility kb-desc {
   flex: 1;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale, 1));
   color: var(--text);
   text-align: right;
 }
 @utility kb-note {
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
 }
 @utility kb-customize {
   flex: none;
@@ -3558,7 +3558,7 @@
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.045);
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   &:hover {
     border-color: var(--accent);
     background: rgba(255, 255, 255, 0.09);
@@ -3588,7 +3588,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   white-space: nowrap;
   &:hover {
     background: rgba(255, 255, 255, 0.08);
@@ -3729,7 +3729,7 @@
     border-radius: 7px;
     background: transparent;
     color: var(--text);
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
     text-align: left;
   }
   & button:hover {
@@ -3804,11 +3804,26 @@
     border-color: rgba(255, 255, 255, 0.22);
     z-index: 3;
   }
-  &:hover :is(.widget-lock, .widget-remove, .widget-resize-handle) {
+  &:hover :is(.widget-lock, .widget-remove) {
     opacity: 1;
   }
   & .widget-lock.is-locked {
     opacity: 1;
+  }
+  &.is-search {
+    container-type: normal;
+    width: max-content;
+    height: max-content;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    overflow: visible;
   }
   @variant max-[760px] {
     min-width: 145px;
@@ -3856,7 +3871,7 @@
     margin-bottom: 2.4cqw;
   }
   & header strong {
-    font-size: 4.6cqw;
+    font-size: calc(4.6cqw * var(--widget-font-scale, 1));
     font-weight: 500;
   }
 }
@@ -3874,16 +3889,174 @@
     place-items: center;
     border-radius: 1.2cqw;
     color: rgba(255, 255, 255, 0.82);
-    font-size: 3.4cqw;
+    font-size: calc(3.4cqw * var(--widget-font-scale, 1));
   }
   & > span.widget-weekday {
     color: var(--muted);
-    font-size: 2.7cqw;
+    font-size: calc(2.7cqw * var(--widget-font-scale, 1));
   }
   & > span.today {
     background: var(--accent);
     color: #101116;
     font-weight: 700;
+  }
+}
+@utility widget-list {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  --list-fs: calc(clamp(14px, 6.4cqw, 22px) * var(--widget-font-scale, 1));
+}
+@utility widget-list-items {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7cqw;
+  padding: 0.6cqw;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility widget-list-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+  min-width: 0;
+  height: calc(var(--list-fs) * 2.7);
+  padding: 0 0.9cqw;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 1cqw;
+  background: rgba(255, 255, 255, 0.035);
+  animation: widget-list-item-in 0.18s ease both;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform 0.15s;
+  &:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    background: rgba(255, 255, 255, 0.07);
+    transform: translateX(0.3cqw);
+  }
+}
+@utility widget-list-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: var(--list-fs);
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+  padding-left: 1.6cqw;
+  &:hover {
+    color: var(--accent);
+  }
+}
+@utility widget-list-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@utility widget-list-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--list-fs) * 1.3);
+  height: calc(var(--list-fs) * 1.3);
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.6cqw;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.45;
+  transition:
+    opacity 0.12s,
+    color 0.12s,
+    background 0.12s;
+  & svg {
+    width: 55%;
+    height: 55%;
+  }
+  .widget-list-row:hover & {
+    opacity: 1;
+  }
+  &:hover {
+    color: #fca5a5;
+    background: rgba(252, 165, 165, 0.14);
+  }
+}
+@utility widget-list-add-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 1.5px dashed var(--line);
+  border-radius: 1cqw;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    border-color 0.12s,
+    background 0.12s;
+  & svg {
+    transition: transform 0.15s;
+  }
+  &:hover {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    & svg {
+      transform: scale(1.15);
+    }
+  }
+}
+@utility widget-list-add-more {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7cqw;
+  height: calc(var(--list-fs) * 2.7);
+  padding: 0 1cqw;
+  border: 1.5px dashed var(--line);
+  border-radius: 1cqw;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(var(--list-fs) * 0.82);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    border-color 0.12s,
+    background 0.12s;
+  &:hover {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+}
+@keyframes widget-list-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 @utility widget-lock {
@@ -3963,43 +4136,26 @@
   gap: 1.2cqmin;
   text-align: center;
   & strong {
-    font-size: 28cqmin;
+    font-size: calc(28cqmin * var(--widget-font-scale, 1));
     font-weight: 500;
     letter-spacing: -0.06em;
     line-height: 1;
   }
   & span {
     color: var(--muted);
-    font-size: 7cqmin;
+    font-size: calc(7cqmin * var(--widget-font-scale, 1));
   }
 }
+/* Invisible resize hit zone — no icon, just the nwse-resize cursor. */
 @utility widget-resize-handle {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
+  right: 0;
+  bottom: 0;
   z-index: 2;
-  width: 19px;
-  height: 19px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.5);
-  opacity: 0;
+  width: 28px;
+  height: 28px;
   cursor: nwse-resize;
   touch-action: none;
-  & svg {
-    transform: rotate(-45deg);
-  }
-  &:focus-visible {
-    opacity: 1;
-    color: var(--text);
-  }
-  @variant max-[760px] {
-    opacity: 0.75;
-  }
 }
 @utility alignment-guide {
   position: fixed;
@@ -4009,6 +4165,10 @@
   box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 78%, transparent);
   opacity: 0.86;
   pointer-events: none;
+}
+@utility alignment-guide-center {
+  background: #ef4444;
+  box-shadow: 0 0 7px rgb(239 68 68 / 78%);
 }
 @utility alignment-guide-x {
   top: 76px;
@@ -4048,13 +4208,13 @@
     gap: 4px;
   }
   & strong {
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale, 1));
     font-weight: 600;
   }
   & small {
     overflow: hidden;
     color: var(--muted);
-    font-size: 14px;
+    font-size: calc(14px * var(--font-scale, 1));
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -4127,20 +4287,20 @@
   }
 }
 @utility font-option-name {
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale, 1));
   font-weight: 600;
 }
 @utility font-option-preview {
   max-width: 100%;
   overflow: hidden;
   color: var(--muted);
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale, 1));
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 @utility font-option-current {
   color: var(--accent);
-  font-size: 8px;
+  font-size: calc(8px * var(--font-scale, 1));
   text-transform: uppercase;
   letter-spacing: 0.8px;
 }
@@ -4151,7 +4311,7 @@
   & legend {
     margin-bottom: 7px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
   }
   & > div {
     display: grid;
@@ -4168,7 +4328,7 @@
     border-radius: 5px;
     background: transparent;
     color: var(--muted);
-    font-size: 9px;
+    font-size: calc(9px * var(--font-scale, 1));
   }
   & button.chosen {
     background: var(--surface);
@@ -4180,6 +4340,29 @@
   width: min(520px, 100%);
   & .modal-actions {
     margin-top: 24px;
+  }
+}
+@utility onboarding-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  margin-right: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--ui-font, 'DM Sans', sans-serif);
+  font-size: calc(12px * var(--font-scale, 1));
+  line-height: 1.3;
+  white-space: nowrap;
+  transition:
+    color 0.18s ease,
+    transform 0.18s ease;
+  &:hover {
+    color: var(--accent);
+    transform: scale(1.08);
   }
 }
 @utility onboarding-features {
@@ -4196,14 +4379,14 @@
   }
   & li > span {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale, 1));
     line-height: 1.55;
   }
   & strong {
     display: block;
     margin-bottom: 2px;
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale, 1));
     font-weight: 600;
   }
 }
@@ -4239,6 +4422,32 @@
   @variant max-[760px] {
     margin-left: auto;
     gap: 5px;
+  }
+}
+@utility admin-remove-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+  &:hover {
+    background: transparent;
+    color: var(--danger);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 }
 @utility sync-badge-container {
@@ -4284,7 +4493,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--accent);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale, 1));
   font-weight: 550;
   white-space: nowrap;
   pointer-events: auto;
@@ -4316,7 +4525,7 @@
   & .shortcuts-plus {
     margin: 0 -5px;
     color: color-mix(in srgb, var(--accent) 70%, transparent);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
   }
 }
 
@@ -4343,7 +4552,7 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.05),
       0 8px 24px rgba(0, 0, 0, 0.18);
     color: var(--text);
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--font-scale, 1));
     font-weight: 550;
     line-height: 1;
     white-space: nowrap;
@@ -4432,7 +4641,7 @@
     backdrop-filter: blur(14px) saturate(120%);
     -webkit-backdrop-filter: blur(14px) saturate(120%);
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale, 1));
     outline: none;
     transition:
       border-color 0.16s ease,
@@ -4498,7 +4707,7 @@
     display: block;
     margin-bottom: 6px;
     color: var(--muted);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--font-scale, 1));
     font-weight: 600;
     letter-spacing: 0.4px;
     text-transform: uppercase;
@@ -4514,7 +4723,7 @@
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.06);
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--font-scale, 1));
     font-weight: 600;
     letter-spacing: 0.3px;
     white-space: nowrap;
@@ -4561,4 +4770,435 @@
     background: rgba(255, 255, 255, 0.07);
     border-color: rgba(255, 255, 255, 0.14);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Micro-interactions — global hover / press / focus feedback          */
+/* ------------------------------------------------------------------ */
+/* Intentionally unlayered: this block sits above the utility and
+   component layers so every interactive surface gets consistent,
+   springy feedback in one place. The base-layer motion-reduce rules
+   collapse these durations for reduced-motion users automatically. */
+
+:root {
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 150ms;
+  --motion-med: 240ms;
+  --t-micro:
+    transform var(--motion-fast) var(--ease-out-expo), background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease, color var(--motion-fast) ease,
+    box-shadow var(--motion-med) var(--ease-out-expo), opacity var(--motion-fast) ease,
+    filter var(--motion-fast) ease;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+/* Shared transition for every interactive surface. `.search-draggable`
+   keeps its own `transition: none` so drag positioning stays 1:1. */
+:is(
+  .primary-button,
+  .quiet-button,
+  .search-go,
+  .auth-submit,
+  .cancel-button,
+  .confirm-delete-button,
+  .settings-reset-button,
+  .upload-button,
+  .text-button,
+  .collection-scroll-button,
+  .modal-close,
+  .card-menu,
+  .widget-remove,
+  .widget-lock,
+  .widget-list-remove,
+  .sync-popover-close,
+  .sync-popover-settings-btn,
+  .sync-popover-now-btn,
+  .auth-field-toggle,
+  .email-mask-toggle,
+  .settings-fab,
+  .wallpaper-refresh,
+  .wallpaper-delete,
+  .kb-customize,
+  .kb-reset,
+  .onboarding-guide-btn,
+  .dashboard-shortcuts-link,
+  .sync-status-badge,
+  .collection-tab,
+  .add-collection,
+  .settings-nav-item,
+  .settings-nav-subitem,
+  .settings-back,
+  .context-menu button,
+  .widget-picker button,
+  .search-result,
+  .web-result,
+  .font-option,
+  .font-picker-trigger,
+  .settings-choice button,
+  .font-size-control button,
+  .color-swatch,
+  .color-none,
+  .color-default,
+  .color-picker-custom,
+  .site-card,
+  .add-site-card,
+  .wallpaper-tile,
+  .dashboard-widget,
+  .widget-list-row,
+  .widget-list-add-empty,
+  .widget-list-add-more,
+  .sync-issue-card,
+  .glass-row,
+  .btn,
+  .chip,
+  .field,
+  .input-field,
+  .search-wrap:not(.search-draggable),
+  .profile-auth-button,
+  .switch-toggle,
+  .switch-slider,
+  .wallpaper-select img,
+  .search-result img,
+  .web-result img,
+  .favicon-frame,
+  .add-circle,
+  .widget-list-add-empty svg,
+  .font-picker-chevron,
+  .settings-nav-item svg,
+  .settings-nav-subitem svg,
+  .context-menu button svg,
+  .widget-picker button svg,
+  .collection-tab svg,
+  .add-collection svg,
+  .add-collection-tab svg,
+  .sync-status-badge svg,
+  .profile-password-disclosure > summary,
+  .collection-font-dropdown > summary
+) {
+  transition: var(--t-micro);
+}
+.toast > button {
+  transition: var(--t-micro);
+}
+
+/* ---- Cards & tiles: lift, tilt, deepen ------------------------------ */
+
+.site-card:not(.is-dragging):hover {
+  transform: translateY(-4px) scale(1.012);
+}
+.site-card:hover .site-name {
+  color: var(--accent);
+}
+.site-card:hover .favicon-frame {
+  transform: scale(1.08) rotate(-4deg);
+}
+.add-site-card:hover {
+  transform: translateY(-3px);
+}
+.add-site-card:hover .add-circle {
+  transform: rotate(90deg) scale(1.12);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.wallpaper-tile:hover {
+  transform: translateY(-3px) scale(1.04);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38);
+}
+.wallpaper-tile:hover .wallpaper-select img {
+  transform: scale(1.07);
+}
+.wallpaper-tile:hover .wallpaper-delete {
+  transform: scale(1.18);
+}
+.sync-issue-card:hover {
+  transform: translateY(-2px);
+}
+.font-option:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.32);
+}
+.dashboard-widget:not(.is-search):not(.is-dragging):hover {
+  transform: translateY(-2px);
+}
+.widget-list-add-empty:hover,
+.widget-list-add-more:hover {
+  transform: translateY(-2px);
+}
+.glass-row:hover {
+  transform: translateX(3px);
+}
+:is(button.chip, a.chip, [role='button'].chip):hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: var(--text);
+}
+:is(button.chip, a.chip, [role='button'].chip):active {
+  transform: scale(0.95);
+}
+
+/* ---- Primary CTAs: lift + glow -------------------------------------- */
+
+:is(
+    .primary-button,
+    .search-go,
+    .auth-submit,
+    .confirm-delete-button,
+    .sync-popover-now-btn,
+    .profile-auth-button
+  ):not(:disabled):hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+:is(
+    .primary-button,
+    .search-go,
+    .auth-submit,
+    .confirm-delete-button,
+    .sync-popover-now-btn,
+    .profile-auth-button
+  ):not(:disabled):active {
+  transform: translateY(-1px) scale(0.96);
+}
+
+/* ---- Secondary buttons: small lift + press --------------------------- */
+
+:is(
+    .cancel-button,
+    .text-button,
+    .kb-customize,
+    .kb-reset,
+    .sync-popover-settings-btn,
+    .upload-button,
+    .settings-reset-button,
+    .auth-switch,
+    .collection-tab,
+    .add-collection,
+    .sync-status-badge
+  ):not(:disabled):hover {
+  transform: translateY(-1px);
+}
+:is(
+    .cancel-button,
+    .text-button,
+    .kb-customize,
+    .kb-reset,
+    .sync-popover-settings-btn,
+    .upload-button,
+    .settings-reset-button,
+    .auth-switch,
+    .collection-tab,
+    .add-collection,
+    .sync-status-badge
+  ):not(:disabled):active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* ---- Icon buttons: pop on hover, squash on press --------------------- */
+
+:is(
+    .quiet-button,
+    .modal-close,
+    .collection-scroll-button:not(.drop-target),
+    .widget-remove,
+    .widget-lock,
+    .sync-popover-close,
+    .email-mask-toggle,
+    .wallpaper-refresh,
+    .wallpaper-delete,
+    .card-menu
+  ):not(:disabled):hover {
+  transform: scale(1.12);
+}
+:is(
+    .quiet-button,
+    .modal-close,
+    .collection-scroll-button:not(.drop-target),
+    .widget-remove,
+    .widget-lock,
+    .sync-popover-close,
+    .email-mask-toggle,
+    .wallpaper-refresh,
+    .wallpaper-delete,
+    .card-menu
+  ):not(:disabled):active {
+  transform: scale(0.88);
+}
+.toast > button:hover {
+  transform: scale(1.12);
+}
+.toast > button:active {
+  transform: scale(0.9);
+}
+.modal-close:hover {
+  color: var(--text);
+}
+.auth-field-toggle:hover {
+  transform: translateY(-50%) scale(1.14);
+  background: rgba(255, 255, 255, 0.1);
+}
+.auth-field-toggle:active {
+  transform: translateY(-50%) scale(0.9);
+}
+.settings-fab:hover {
+  transform: rotate(24deg) scale(1.1);
+}
+.settings-fab:active {
+  transform: rotate(24deg) scale(0.92);
+}
+.onboarding-guide-btn:hover {
+  transform: scale(1.12);
+}
+.onboarding-guide-btn:active {
+  transform: scale(0.92);
+}
+.dashboard-shortcuts-link:hover {
+  transform: translateX(-50%) translateY(-2px);
+}
+.dashboard-shortcuts-link:active {
+  transform: translateX(-50%) translateY(0) scale(0.96);
+}
+
+/* ---- Rows & menu items: slide ---------------------------------------- */
+
+:is(
+    .settings-nav-item,
+    .settings-nav-subitem,
+    .search-result,
+    .web-result,
+    .context-menu button,
+    .widget-picker button
+  ):not(:disabled):hover {
+  transform: translateX(3px);
+}
+:is(.settings-nav-item, .settings-nav-subitem):hover svg {
+  transform: translateX(2px);
+  color: var(--text);
+}
+.settings-back:hover {
+  transform: translateX(-3px);
+}
+:is(.search-result, .web-result):hover img {
+  transform: scale(1.15);
+}
+:is(.context-menu button, .widget-picker button):hover svg {
+  transform: scale(1.12);
+}
+.collection-tab:hover svg {
+  transform: translateY(-1px);
+}
+.add-collection:hover svg,
+.add-collection-tab:hover svg {
+  transform: rotate(90deg) scale(1.1);
+}
+
+/* ---- Segmented controls & swatches ----------------------------------- */
+
+:is(.settings-choice button, .font-size-control button):hover:not(.chosen) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+:is(.settings-choice button, .font-size-control button):active {
+  transform: scale(0.92);
+}
+.color-swatch:hover {
+  transform: scale(1.18);
+}
+.color-swatch:active {
+  transform: scale(0.9);
+}
+:is(.color-none, .color-default):hover {
+  transform: scale(1.14);
+}
+:is(.color-none, .color-default):active {
+  transform: scale(0.9);
+}
+.color-picker-custom:hover {
+  transform: scale(1.1);
+}
+.color-picker-custom:active {
+  transform: scale(0.92);
+}
+
+/* ---- Search bar: lift on hover, glow on focus ------------------------- */
+
+.search-wrap:not(.search-draggable):hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.search-wrap:focus-within {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, 0.22));
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.38),
+    inset 0 1px rgba(255, 255, 255, 0.08);
+}
+.search-go:hover svg {
+  transform: translateX(2px);
+}
+
+/* ---- Widget list internals -------------------------------------------- */
+
+.widget-list-remove:hover {
+  transform: scale(1.2);
+}
+.widget-list-add-empty:hover svg {
+  transform: scale(1.22);
+}
+.widget-lock:hover,
+.widget-remove:hover {
+  transform: scale(1.15);
+}
+
+/* ---- Switch toggle: springy knob --------------------------------------- */
+
+.switch-slider {
+  transition:
+    background-color 0.24s var(--ease-out-expo),
+    box-shadow var(--motion-med) var(--ease-out-expo);
+}
+.switch-slider::before {
+  transition:
+    transform 0.26s var(--ease-spring),
+    background-color 0.2s ease;
+}
+.switch-toggle:hover {
+  transform: scale(1.07);
+}
+.switch-toggle:active {
+  transform: scale(0.92);
+}
+.switch-toggle:active .switch-slider::before {
+  transform: scale(0.78);
+}
+.switch-toggle:active input:checked + .switch-slider::before {
+  transform: translateX(16px) scale(0.78);
+}
+
+/* ---- Disclosure summaries & font picker --------------------------------- */
+
+:is(.profile-password-disclosure > summary, .collection-font-dropdown > summary):hover {
+  color: var(--accent);
+}
+.font-picker-trigger:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+}
+.font-picker-trigger:active {
+  transform: scale(0.99);
+}
+.font-picker-trigger:hover .font-picker-chevron:not(.open) {
+  transform: rotate(14deg);
+}
+
+/* ---- Misc ---------------------------------------------------------------- */
+
+.text-button.danger-text:hover,
+.danger-text:hover {
+  color: #fca5a5;
+}
+.sync-status-badge:hover {
+  border-color: rgba(255, 255, 255, 0.24);
 }

@@ -22,14 +22,13 @@ export function MergeDialog() {
 
   return (
     <Modal open onClose={cancelMerge} title="Merge your local workspace?" wide>
-      <p className="mb-4 text-[13px] text-[var(--muted)]">
+      <p className="mb-4 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
         You signed in as <strong className="text-[var(--text)]">{email ?? 'your account'}</strong>.{' '}
-        You have a local
-        anonymous workspace — choose how to combine it with your account. Nothing has been uploaded
-        yet.
+        You have a local anonymous workspace — choose how to combine it with your account. Nothing
+        has been uploaded yet.
       </p>
 
-      <div className="mb-5 grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-3">
+      <div className="mb-5 grid grid-cols-2 gap-2 text-[calc(12px_*_var(--font-scale,_1))] sm:grid-cols-3">
         <Stat
           label="Bookmarks"
           value={`${p.bookmarks.import} new · ${p.bookmarks.duplicates} dup`}
@@ -43,7 +42,7 @@ export function MergeDialog() {
         <Stat label="Themes" value={String(p.themes)} />
       </div>
 
-      <p className="mb-4 text-[12px] text-[var(--muted)]">
+      <p className="mb-4 text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
         Duplicates are matched by URL (bookmarks) and name (collections); matching items reuse the
         account copy and only their collection placement is merged.
       </p>
@@ -71,7 +70,7 @@ export function MergeDialog() {
           Discard local workspace, keep account data
         </button>
         <button
-          className="btn ghost justify-start text-[12px]"
+          className="btn ghost justify-start text-[calc(12px_*_var(--font-scale,_1))]"
           disabled={busy}
           onClick={cancelMerge}
         >
@@ -85,8 +84,10 @@ export function MergeDialog() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-2.5">
-      <div className="text-[10px] uppercase tracking-wide text-[var(--muted)]">{label}</div>
-      <div className="mt-0.5 text-[13px] font-semibold">{value}</div>
+      <div className="text-[calc(10px_*_var(--font-scale,_1))] uppercase tracking-wide text-[var(--muted)]">
+        {label}
+      </div>
+      <div className="mt-0.5 text-[calc(13px_*_var(--font-scale,_1))] font-semibold">{value}</div>
     </div>
   );
 }

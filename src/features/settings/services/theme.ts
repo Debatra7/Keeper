@@ -1,3 +1,4 @@
+import type { SiteConfig } from '../../admin/types';
 import type { UserSettings } from '../../../shared/types/domain';
 import { assetDisplayUrl } from '../../assets/service';
 
@@ -17,7 +18,8 @@ export function applyUserSettingsToDom(
   else root.style.removeProperty('--accent');
   if (s?.fontFamily) root.style.setProperty('--ui-font', `'${s.fontFamily}', sans-serif`);
   else root.style.removeProperty('--ui-font');
-  const sizePx = s?.uiSize === 'small' ? 12 : s?.uiSize === 'large' ? 16 : 14;
+  const sizePx =
+    s?.uiSize === 'small' ? 12 : s?.uiSize === 'large' ? 16 : s?.uiSize === 'xlarge' ? 20 : 14;
   root.style.setProperty('--ui-size', `${sizePx}px`);
   root.style.setProperty('--ui-font-size', `${(sizePx / 14) * 16}px`);
   root.style.setProperty('--font-scale', String(sizePx / 14));
@@ -36,6 +38,52 @@ export function applyUserSettingsToDom(
   } else {
     root.style.setProperty('--canvas-background', '#0b0d10');
   }
+}
+
+const SITE_FONT_SIZE_TO_UI_SIZE: Record<
+  SiteConfig['defaultFontSize'],
+  NonNullable<UserSettings['uiSize']>
+> = {
+  14: 'small',
+  16: 'medium',
+  20: 'large',
+  24: 'xlarge',
+};
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+/** Merge persisted user settings over the admin-managed site defaults so new
+ *  users — and any unset appearance fields — inherit the configured look until
+ *  the user explicitly overrides it. */
+export function userSettingsWithSiteDefaults(
+  settings: Partial<UserSettings> | null | undefined,
+  siteConfig: SiteConfig
+): UserSettings {
+  const accent = HEX_COLOR.test(siteConfig.defaultAccent) ? siteConfig.defaultAccent : null;
+  const backgroundMode = settings?.backgroundMode ?? siteConfig.defaultBackground;
+  const backgroundImage =
+    settings?.backgroundImage ??
+    (backgroundMode === 'image' && siteConfig.defaultImage
+      ? { type: 'url' as const, url: siteConfig.defaultImage }
+      : null);
+  return {
+    settingsVersion: settings?.settingsVersion ?? 0,
+    accentColor: settings?.accentColor ?? accent,
+    backgroundMode,
+    backgroundColor1: settings?.backgroundColor1 ?? (siteConfig.defaultColor1 || null),
+    backgroundColor2: settings?.backgroundColor2 ?? (siteConfig.defaultColor2 || null),
+    backgroundImage,
+    fontFamily: settings?.fontFamily ?? (siteConfig.defaultFont || null),
+    uiSize: settings?.uiSize ?? SITE_FONT_SIZE_TO_UI_SIZE[siteConfig.defaultFontSize] ?? 'medium',
+    searchPosition: settings?.searchPosition ?? null,
+    wallpaperUrls: settings?.wallpaperUrls ?? null,
+    locale: settings?.locale ?? null,
+    timezone: settings?.timezone ?? null,
+    timeFormat: settings?.timeFormat ?? null,
+    dateStyle: settings?.dateStyle ?? null,
+    accessibility: settings?.accessibility ?? {},
+    shortcuts: settings?.shortcuts ?? {},
+    updatedAt: settings?.updatedAt ?? '',
+  };
 }
 
 /** Resolve the settings' backgroundImage ref to a displayable URL

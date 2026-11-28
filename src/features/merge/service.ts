@@ -311,7 +311,7 @@ export async function applyMerge(mode: 'merge' | 'replace'): Promise<void> {
 
 export async function discardLocalWorkspace(): Promise<void> {
   // preserve identity/sync keys — clearing them would silently disable sync
-  const keep = ['authUserId', 'deviceId', 'syncEnabled', 'syncCursor'];
+  const keep = ['authUserId', 'deviceId', 'deviceInstallId', 'syncEnabled', 'syncCursor'];
   const saved = new Map<string, unknown>();
   for (const k of keep) {
     const row = await db.kv.get(k);

@@ -13,6 +13,8 @@ import {
 } from '../../infrastructure/local-store/writes';
 import { parseNetscape, type ParseResult } from './netscape';
 import { nowIso, normalizeUrl } from '../../shared/utilities/core';
+import { withoutMutationActivity } from '../../infrastructure/sync-engine/engine';
+import { logActivity } from '../activity/service';
 
 // Import/export service (spec §11). Portable JSON manifests are versioned,
 // size-limited and validated; browser import supports Netscape HTML.
@@ -66,6 +68,7 @@ export async function exportWorkspace(): Promise<void> {
     settings,
   };
   download(`keeper-workspace-${Date.now()}.json`, JSON.stringify(manifest, null, 2));
+  void logActivity('export_completed', 'Exported workspace backup');
 }
 
 // ---------- collection export (portable: membership + bookmark payloads) ----------
@@ -93,13 +96,14 @@ export async function exportCollection(collectionId: string): Promise<void> {
     `keeper-collection-${col.name.replace(/[^\w-]+/g, '_')}.json`,
     JSON.stringify(manifest, null, 2)
   );
+  void logActivity('export_completed', `Exported collection "${col.name.slice(0, 80)}"`);
 }
 
 // ---------- multi-collection export ----------
 export async function exportCollections(collectionIds: string[]): Promise<void> {
-  const cols = (
-    await Promise.all(collectionIds.map((id) => db.collections.get(id)))
-  ).filter((c): c is NonNullable<typeof c> => Boolean(c) && !c!.deletedAt);
+  const cols = (await Promise.all(collectionIds.map((id) => db.collections.get(id)))).filter(
+    (c): c is NonNullable<typeof c> => Boolean(c) && !c!.deletedAt
+  );
   if (cols.length === 0) throw new Error('no collections selected');
   const colIds = new Set(cols.map((c) => c.id));
   const ms = (await db.memberships.toArray()).filter(
@@ -107,9 +111,7 @@ export async function exportCollections(collectionIds: string[]): Promise<void> 
   );
   const bmIds = new Set(ms.map((m) => m.bookmarkId));
   const bmap = new Map(
-    (await db.bookmarks.toArray())
-      .filter((b) => !b.deletedAt)
-      .map((b) => [b.id, b])
+    (await db.bookmarks.toArray()).filter((b) => !b.deletedAt).map((b) => [b.id, b])
   );
   const bookmarks = [...bmIds].map((id) => bmap.get(id)).filter(Boolean);
   const manifest: TransferManifest = {
@@ -125,6 +127,12 @@ export async function exportCollections(collectionIds: string[]): Promise<void> 
       ? `keeper-collection-${cols[0].name.replace(/[^\w-]+/g, '_')}.json`
       : `keeper-collections-${cols.length}.json`;
   download(filename, JSON.stringify(manifest, null, 2));
+  void logActivity(
+    'export_completed',
+    cols.length === 1
+      ? `Exported collection "${cols[0].name.slice(0, 80)}"`
+      : `Exported ${cols.length} collections`
+  );
 }
 
 const colKey = (raw: Record<string, any>) => String(raw.id ?? raw.name ?? '');
@@ -169,6 +177,7 @@ export async function exportTheme(themeId: string): Promise<void> {
     `keeper-theme-${t.name.replace(/[^\w-]+/g, '_')}.json`,
     JSON.stringify(manifest, null, 2)
   );
+  void logActivity('export_completed', `Exported theme "${t.name.slice(0, 80)}"`);
 }
 
 // ---------- import ----------
@@ -208,7 +217,7 @@ function asArray<T>(v: unknown): T[] {
 }
 
 /** Merge a manifest into the local workspace with URL/name dedupe (spec §11.3). */
-export async function importManifest(manifest: TransferManifest): Promise<ImportResult> {
+async function importManifestInner(manifest: TransferManifest): Promise<ImportResult> {
   const res: ImportResult = {
     collections: 0,
     bookmarks: 0,
@@ -438,8 +447,26 @@ export async function importManifest(manifest: TransferManifest): Promise<Import
   return res;
 }
 
+function importSummary(res: ImportResult): string {
+  const parts = [
+    res.collections && `${res.collections} collections`,
+    res.bookmarks && `${res.bookmarks} bookmarks`,
+    res.widgets && `${res.widgets} widgets`,
+    res.lists && `${res.lists} lists`,
+    res.items && `${res.items} list items`,
+    res.themes && `${res.themes} themes`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'no new items';
+}
+
+export async function importManifest(manifest: TransferManifest): Promise<ImportResult> {
+  const res = await withoutMutationActivity(() => importManifestInner(manifest));
+  void logActivity('import_completed', `Imported ${importSummary(res)}`);
+  return res;
+}
+
 /** Browser import: Netscape HTML -> collections mirroring top-level folders. */
-export async function importBrowserHtml(html: string): Promise<ImportResult> {
+async function importBrowserHtmlInner(html: string): Promise<ImportResult> {
   const parsed: ParseResult = parseNetscape(html);
   const res: ImportResult = {
     collections: 0,
@@ -491,5 +518,11 @@ export async function importBrowserHtml(html: string): Promise<ImportResult> {
     if (collectionId) await addToCollection(bm.id, collectionId);
     res.bookmarks++;
   }
+  return res;
+}
+
+export async function importBrowserHtml(html: string): Promise<ImportResult> {
+  const res = await withoutMutationActivity(() => importBrowserHtmlInner(html));
+  void logActivity('import_completed', `Imported from browser bookmarks: ${importSummary(res)}`);
   return res;
 }

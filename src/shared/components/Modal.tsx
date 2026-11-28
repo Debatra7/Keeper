@@ -40,7 +40,7 @@ export function Modal({
       >
         {title && (
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold">{title}</h2>
+            <h2 className="text-[calc(15px_*_var(--font-scale,_1))] font-semibold">{title}</h2>
             <button className="btn ghost !min-h-8 !px-2" onClick={onClose} aria-label="Close">
               <X size={16} />
             </button>

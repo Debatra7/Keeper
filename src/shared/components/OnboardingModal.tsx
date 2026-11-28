@@ -1,18 +1,23 @@
 import { useRef } from 'react';
-import { ArrowUpRight, FolderPlus, Link2, Search, Settings, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, FolderPlus, Link2, Search, Settings, X } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useGsapOverlay } from '../hooks/useGsap';
 
 interface OnboardingModalProps {
   onDismiss: () => void;
+  onOpenGuide: () => void;
 }
 
-export function OnboardingModal({ onDismiss }: OnboardingModalProps) {
+export function OnboardingModal({ onDismiss, onOpenGuide }: OnboardingModalProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const overlayRef = useGsapOverlay<HTMLDivElement>();
   useFocusTrap(dialogRef, true);
   return (
-    <div ref={overlayRef} className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onDismiss()}>
+    <div
+      ref={overlayRef}
+      className="overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && onDismiss()}
+    >
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -57,6 +62,9 @@ export function OnboardingModal({ onDismiss }: OnboardingModalProps) {
           </li>
         </ul>
         <div className="modal-actions">
+          <button className="onboarding-guide-btn" onClick={onOpenGuide}>
+            <BookOpen size={14} /> User guide
+          </button>
           <button className="primary-button" onClick={onDismiss}>
             Get started <ArrowUpRight size={15} />
           </button>

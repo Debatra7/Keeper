@@ -5,6 +5,7 @@ import {
   APP_VERSION,
   AUTOMATED_SYNC_KEY,
   DEVICE_ID_KEY,
+  DEVICE_INSTALL_ID_KEY,
   MUTATION_SEQ_KEY,
   SYNC_CURSOR_KEY,
   SYNC_ENABLED_KEY,
@@ -55,6 +56,43 @@ function set(patch: Partial<SyncState>) {
   emit();
 }
 
+// ---- activity feed hook (spec §15) ----
+// Local mutations are surfaced to the activity-history feature, which turns
+// them into user-visible events. Remote pulls never pass through
+// queueMutation, and bulk operations (import/restore/reset) wrap themselves
+// in withoutMutationActivity() so they log one summary event instead of N.
+export interface MutationActivity {
+  entityType: EntityType;
+  entityId: string;
+  op: string;
+}
+type MutationActivityListener = (e: MutationActivity) => void;
+const mutationActivityListeners = new Set<MutationActivityListener>();
+let mutationActivityMute = 0;
+
+export function onMutationActivity(l: MutationActivityListener): () => void {
+  mutationActivityListeners.add(l);
+  return () => mutationActivityListeners.delete(l);
+}
+export function muteMutationActivity() {
+  mutationActivityMute++;
+}
+export function unmuteMutationActivity() {
+  mutationActivityMute = Math.max(0, mutationActivityMute - 1);
+}
+export async function withoutMutationActivity<T>(fn: () => Promise<T>): Promise<T> {
+  mutationActivityMute++;
+  try {
+    return await fn();
+  } finally {
+    unmuteMutationActivity();
+  }
+}
+function emitMutationActivity(e: MutationActivity) {
+  if (mutationActivityMute > 0) return;
+  for (const l of mutationActivityListeners) l(e);
+}
+
 async function refreshPending() {
   set({ pending: await pendingCount() });
 }
@@ -89,28 +127,34 @@ export async function getDeviceId(): Promise<string | null> {
   return (await kvGet<string>(DEVICE_ID_KEY)) ?? null;
 }
 
-export async function ensureDeviceRegistered(): Promise<string | null> {
-  if (!isSupabaseConfigured || !supabase) return null;
-  const existing = await getDeviceId();
-  if (existing) {
-    // heartbeat refresh
-    void rpc('keeper_register_device', {
-      p_label: navigator.platform || 'web',
-      p_platform: 'web',
-      p_version: APP_VERSION,
-    }).catch(() => {});
-    return existing;
-  }
+export interface DeviceRegistration {
+  deviceId: string | null;
+  revoked: boolean;
+}
+
+export async function ensureDeviceRegistered(): Promise<DeviceRegistration> {
+  const empty: DeviceRegistration = { deviceId: null, revoked: false };
+  if (!isSupabaseConfigured || !supabase) return empty;
+
+  // The install id is generated once per browser profile and sent to the
+  // server as the device id, so every signed-in install gets its own row and
+  // revocation sticks instead of collapsing into a shared label+platform row.
+  let installId = await kvGet<string>(DEVICE_INSTALL_ID_KEY);
+  if (!installId) installId = (await getDeviceId()) ?? uuid();
+  await kvSet(DEVICE_INSTALL_ID_KEY, installId);
+
   try {
-    const res = (await rpc<{ device_id: string }>('keeper_register_device', {
+    const res = (await rpc<{ device_id?: string; status?: string }>('keeper_register_device', {
       p_label: navigator.platform || 'web',
       p_platform: 'web',
       p_version: APP_VERSION,
-    })) as { device_id: string };
-    await kvSet(DEVICE_ID_KEY, res.device_id);
-    return res.device_id;
+      p_device_id: installId,
+    })) as { device_id?: string; status?: string };
+    const deviceId = res?.device_id ?? installId;
+    await kvSet(DEVICE_ID_KEY, deviceId);
+    return { deviceId, revoked: res?.status === 'revoked' };
   } catch {
-    return null;
+    return empty;
   }
 }
 
@@ -180,7 +224,7 @@ function sanitizeMutationData(entityType: EntityType, input: Record<string, unkn
         d.accent_color = null;
       if ('background_mode' in d)
         d.background_mode = oneOf(d.background_mode, ['solid', 'gradient', 'image', 'upload']);
-      if ('ui_size' in d) d.ui_size = oneOf(d.ui_size, ['small', 'medium', 'large']);
+      if ('ui_size' in d) d.ui_size = oneOf(d.ui_size, ['small', 'medium', 'large', 'xlarge']);
       if ('time_format' in d) d.time_format = oneOf(d.time_format, ['12', '24'] as const);
       if ('date_style' in d)
         d.date_style = oneOf(d.date_style, ['short', 'medium', 'long', 'full'] as const);
@@ -245,7 +289,13 @@ export async function pushMutations(): Promise<PushResult> {
   const queued = (await db.mutations.toArray()).sort(compareMutations);
   if (queued.length === 0) return { sent: 0, failed: 0, errors: [] };
 
-  const deviceId = await getDeviceId();
+  let deviceId = await getDeviceId();
+  if (!deviceId) {
+    const registration = await ensureDeviceRegistered();
+    if (registration.revoked) throw new Error('This device was revoked');
+    deviceId = registration.deviceId;
+  }
+  if (!deviceId) throw new Error('Device registration failed');
   const byId = new Map(queued.map((m) => [m.mutationId, m]));
   const errors: string[] = [];
   let sent = 0;
@@ -905,7 +955,22 @@ export async function syncNow(): Promise<void> {
   syncing = true;
   set({ status: 'syncing', lastError: null, lastErrors: [] });
   try {
-    await ensureDeviceRegistered();
+    const registration = await ensureDeviceRegistered();
+    if (registration.revoked) {
+      set({
+        status: 'error',
+        lastError:
+          'This device was revoked. Restore it in Settings → Data → Sync diagnostics to resume syncing.',
+      });
+      return;
+    }
+    if (!registration.deviceId) {
+      set({
+        status: 'error',
+        lastError: 'Device registration failed. Check your connection and try again.',
+      });
+      return;
+    }
     const { failed, errors } = await pushMutations();
     await pullChanges();
     await kvSet('lastSyncAt', nowIso());
@@ -976,6 +1041,7 @@ export async function queueMutation(
     createdAt: nowIso(),
   });
   await refreshPending();
+  emitMutationActivity({ entityType: m.entityType, entityId: m.entityId, op: m.op });
   if (await autoSyncAllowed()) void syncNow();
 }
 

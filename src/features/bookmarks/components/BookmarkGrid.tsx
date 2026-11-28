@@ -90,11 +90,13 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
     <div className="flex h-full flex-col">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h2 className="text-[19px] font-semibold">
+          <h2 className="text-[calc(19px_*_var(--font-scale,_1))] font-semibold">
             {collectionId ? (collectionName?.name ?? 'Collection') : 'All bookmarks'}
           </h2>
           {collectionName?.description && (
-            <p className="mt-0.5 text-[12px] text-[var(--muted)]">{collectionName.description}</p>
+            <p className="mt-0.5 text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
+              {collectionName.description}
+            </p>
           )}
         </div>
         <button className="btn primary" onClick={() => void add()}>
@@ -103,7 +105,7 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
       </div>
 
       {rows && rows.length === 0 && (
-        <div className="grid flex-1 place-items-center rounded-xl border border-dashed border-[var(--line)] p-10 text-center text-[13px] text-[var(--muted)]">
+        <div className="grid flex-1 place-items-center rounded-xl border border-dashed border-[var(--line)] p-10 text-center text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
           No bookmarks yet — add your first one.
         </div>
       )}
@@ -131,10 +133,10 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" />
               )}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-semibold">
+                <span className="block truncate text-[calc(13.5px_*_var(--font-scale,_1))] font-semibold">
                   {row.bookmark.name}
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
+                <span className="mt-0.5 block truncate text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
                   {row.bookmark.url}
                 </span>
               </span>
@@ -146,7 +148,10 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
             {row.bookmark.tags.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">
                 {row.bookmark.tags.slice(0, 4).map((t) => (
-                  <span key={t} className="chip !px-2 !py-0.5 !text-[10px]">
+                  <span
+                    key={t}
+                    className="chip !px-2 !py-0.5 !text-[calc(10px_*_var(--font-scale,_1))]"
+                  >
                     {t}
                   </span>
                 ))}
@@ -155,7 +160,7 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
             <div className="mt-2.5 flex items-center gap-1 border-t border-[var(--line)] pt-2">
               {collectionId && (
                 <button
-                  className="btn ghost !min-h-7 !px-2 !text-[11px]"
+                  className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
                   onClick={() => void unpin(row)}
                   title={row.pinned ? 'Unpin' : 'Pin in this collection'}
                 >
@@ -166,7 +171,7 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
                 </button>
               )}
               <button
-                className="btn ghost !min-h-7 !px-2 !text-[11px]"
+                className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
                 onClick={() => {
                   setEditing(row.bookmark);
                   setFormOpen(true);
@@ -176,7 +181,7 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
               </button>
               {collectionId && (
                 <button
-                  className="btn ghost !min-h-7 !px-2 !text-[11px]"
+                  className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
                   onClick={() => void detach(row)}
                   title="Remove from collection"
                 >
@@ -185,7 +190,7 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
               )}
               {!collectionId && (
                 <button
-                  className="btn ghost !min-h-7 !px-2 !text-[11px] text-[var(--danger)]"
+                  className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))] text-[var(--danger)]"
                   onClick={() => void remove(row.bookmark)}
                 >
                   <Trash2 size={12} />

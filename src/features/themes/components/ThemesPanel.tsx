@@ -173,12 +173,17 @@ export function ThemesPanel() {
             onContextMenu={(event) => openThemeMenu(event, t)}
           >
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13.5px] font-semibold">{t.name}</div>
-              <div className="text-[11px] text-[var(--muted)]">
+              <div className="truncate text-[calc(13.5px_*_var(--font-scale,_1))] font-semibold">
+                {t.name}
+              </div>
+              <div className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
                 v{t.themeVersion} · {fmt.date(t.updatedAt)}
               </div>
             </div>
-            <button className="btn !min-h-8 !px-2.5 !text-[12px]" onClick={() => void apply(t)}>
+            <button
+              className="btn !min-h-8 !px-2.5 !text-[calc(12px_*_var(--font-scale,_1))]"
+              onClick={() => void apply(t)}
+            >
               Apply
             </button>
             <button
@@ -198,7 +203,7 @@ export function ThemesPanel() {
           </div>
         ))}
         {(themes ?? []).length === 0 && (
-          <p className="col-span-full rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[13px] text-[var(--muted)]">
+          <p className="col-span-full rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
             No saved themes yet — customize your workspace, then save it here.
           </p>
         )}

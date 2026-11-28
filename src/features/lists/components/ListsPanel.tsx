@@ -146,7 +146,7 @@ export function ListsPanel() {
       <div className="w-56 shrink-0">
         <form onSubmit={addList} className="mb-3 flex gap-1.5">
           <input
-            className="input-field !min-h-8 !text-[12px]"
+            className="input-field !min-h-8 !text-[calc(12px_*_var(--font-scale,_1))]"
             placeholder="New list"
             value={newList}
             onChange={(e) => setNewList(e.target.value)}
@@ -203,7 +203,7 @@ export function ListsPanel() {
               {(items ?? []).map((i) => (
                 <li
                   key={i.id}
-                  className="panel flex items-center gap-2 px-3 py-2 text-[13px]"
+                  className="panel flex items-center gap-2 px-3 py-2 text-[calc(13px_*_var(--font-scale,_1))]"
                   onContextMenu={(event) => openItemMenu(event, i)}
                 >
                   {i.url ? (
@@ -228,14 +228,14 @@ export function ListsPanel() {
                 </li>
               ))}
               {(items ?? []).length === 0 && (
-                <li className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center text-[12px] text-[var(--muted)]">
+                <li className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
                   No items yet.
                 </li>
               )}
             </ul>
           </>
         ) : (
-          <p className="rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[13px] text-[var(--muted)]">
+          <p className="rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
             Create a list to get started.
           </p>
         )}

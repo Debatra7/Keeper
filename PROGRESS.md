@@ -120,9 +120,10 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       presets (settings + collection modal), admin font list drives the
       settings font select
 - [ ] Daily aggregation job (RPC scaffolding exists; scheduling not configured)
-- [ ] Admin surface for feature flags/entitlements/analytics (site-config
-      dashboard done; flags/entitlements writes need a privileged edge
-      function first — spec §21.22)
+- [~] Admin surface for feature flags/entitlements/analytics — analytics
+  dashboard done via `admin-analytics` edge function (see latest work);
+  flags/entitlements writes still need a privileged edge function
+  (spec §21.22)
 - [ ] Subscription integration (spec: future, not activated)
 
 ## Cross-cutting
@@ -504,6 +505,218 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       box on animation end. Scoped to `opacity,visibility,transform` so only
       animated props are cleared (verified in browser: widget keeps geometry
       through mount + click)
+- [x] Widget bounds clamping: drag and resize are clamped to the
+      `.dashboard-widgets` container on move, release, and mount (pulls
+      already-off-screen widgets back into view)
+- [x] Resize-handle hit-testing fix: `.widget-resize-handle` gets `z-index: 2`
+      (`.widget-body` painted over it); pointer capture moved to the handle
+      element itself. The grip icon was removed — the handle is now an
+      invisible 28px bottom-right zone with only the `nwse-resize` cursor;
+      resize functionality unchanged
+- [x] Clock/calendar polish: lucide icons removed, clock content centered
+      (`align-items`/`text-align`), calendar header title centered
+- [x] Smart alignment guides while dragging widgets: edges and center snap
+      (6px threshold) to container edges/center and sibling widgets'
+      edges/centers; accent `.alignment-guide-x`/`-y` lines render during
+      drag and clear on release; snapped position is what gets persisted.
+      Screen-center guides render red (`.alignment-guide-center`), all other
+      suggestions use the accent color; coincident guides dedupe preferring
+      the center flag
+- [x] Search bar is now a permanent dashboard widget: rendered inside
+      `.dashboard-widgets` as a `'search'`-type `DashboardWidget` — same
+      drag/snap/clamp/guide machinery, no chrome (lock/remove/resize hidden,
+      `.is-search` variant strips panel styling, shrink-wraps to the search
+      box, `overflow: visible` so the results dropdown isn't clipped).
+      Position persists in the local `kv` store (`searchWidgetRect`) — not a
+      synced widget row, so it doesn't hit the server `widget_type` CHECK or
+      widget-count limits. Sibling guide boxes are now measured from the DOM
+      so the fluid-width search box reports its real size. All search
+      functionality (input, suggestions, Enter/Escape, context menu, ⌘K
+      focus) unchanged; the old translate-based drag was removed
+- [x] Add-widget picker now dismisses on outside pointer-down (capture-phase
+      listener scoped to `.dashboard-add-controls`, same pattern as
+      Select/FontSelector); Escape already handled by the layer stack
+- [x] New "List" dashboard widget (`widget_type 'list'`, allowed by the
+      server CHECK): self-contained compact sites list — name+URL add form,
+      name-only rows (no favicon), click opens site, hover-reveal remove;
+      items persist in `widget_data` (`<widgetId>:sites`, syncs for authed
+      users). Picker dedupes it like clock/calendar; min size 170×130;
+      context-menu reset uses shared `defaultWidgetSize()`
+- [x] List widget UX rework: items stack top→bottom with an entrance
+      animation; empty state is a single dashed "+" button; adding opens a
+      small in-widget pop-up (name + URL, Enter/Escape, backdrop/Cancel
+      close) instead of an inline form; footer "+ Add site" appears once
+      items exist; capped at 10 items (`MAX_LIST_ITEMS`) — both add buttons
+      hide at the cap
+- [x] List widget add flow now reuses the shared `SiteModal` (same pop-up as
+      collection "Add website", eyebrow "ADD TO LIST"): `onAddListSite`
+      prop chain App→DashboardWidgets→widget opens it with
+      `siteModalWidgetId` set; `saveSite` branches to
+      `appendWidgetListItem` (writes.ts, enforces
+      `WIDGET_LIST_ITEM_LIMIT`) instead of creating a bookmark; target
+      clears whenever the modal closes
+- [x] List rows size dynamically: `.widget-list-row` is `flex: 1 0 auto` so
+      items share the container height equally and fill available space;
+      they never shrink below content height, so overflow scrolls. Item
+      text vertically centers via flex, and font size is computed from the
+      real per-row height (`--list-fs`, ResizeObserver on the list, ~38% of
+      row height clamped 10–30px) so a short list's text fills its rows
+      instead of leaving a huge row of tiny text; remove button/icon scale
+      with it. Rows are now distinct glass cards (hover accent border +
+      slide, hover-reveal external-link icon, always-subtle ×) at a fixed
+      "long rectangle" height (`--list-fs` responsive clamp drives font,
+      row height, and icon sizes) with matching dashed-card add buttons;
+      "+ Add site" is the last row inside the scrollable list and index
+      badges were removed
+- [x] Fixed widget clicks being swallowed: pointer capture now engages only
+      after a 4px drag threshold, so clicks reach interactive children
+      (list inputs/buttons/links, search input); pending presses clear on
+      pointer-leave; `is-dragging` only applies once moved. Also fixed the
+      list add-button sitting under the resize handle (row layout + z-index)
+- [x] Settings → Widgets: new main section with Clock, Calendar, and List
+      subsections. Per-widget `config` now supports clock time format/seconds/
+      date, calendar week start/title/weekday labels/today highlight, list
+      visible-item cap/order/add-remove-link controls, plus shared accent and
+      text-size overrides. Config is defensively normalized, compacted before
+      sync, preserved through widget import/export, and covered by unit tests
+
+## Admin dashboard — tabs, scroll, analytics (latest work)
+
+- [x] Admin dashboard split into two tabs: **Website settings** (existing
+      branding/palette/fonts panels) and **Analytics**
+      (`AdminAnalyticsPanel`): stat cards (events, unique actors, registered
+      users, 30d signups, last event), daily-active-actors bar chart,
+      events-by-name/platform/app-version breakdowns, refresh button
+- [x] New `admin-analytics` edge function: verifies the same HMAC admin token
+      as `admin-site-config`, aggregates `keeper_analytics_events` (90-day
+      window, 50k row cap) via service role and lists auth users for signup
+      counts — analytics tables have no cross-user client access
+- [x] Dashboard layout is now `h-screen` flex with a sticky header + tab bar
+      and a `flex-1 overflow-y-auto` main region (previously relied on body
+      scroll); "Save changes" only shows on the settings tab with pending edits
+- [x] Admin edge-function auth fixes: `admin-auth` CORS now allows the `apikey`
+      header the client always sends (browser preflight was blocking every
+      login — "Could not reach authentication service"); `ADMIN_KEY` secret
+      reset and all functions redeployed. NOTE: `supabase functions deploy`
+      wiped custom secrets once — re-check `supabase secrets list` after deploys
+- [x] Admin analytics split into In-app / Vercel sub-tabs; new
+      `admin-vercel-analytics` edge function proxies the Vercel Web Analytics
+      REST API (`visits/aggregate` + `events/aggregate`, 30-day window) using
+      `VERCEL_TOKEN`/`VERCEL_PROJECT_ID`/`VERCEL_TEAM_ID` secrets — shows
+      pageviews, visitors, daily chart, top pages, countries, devices, custom
+      events; graceful "Not configured" state until the token is set
+- [x] shadcn-style UI kit added under `src/shared/components/ui/` (Button cva,
+      Card, Badge, Table, Tabs on @radix-ui/react-tabs, Progress on
+      @radix-ui/react-progress, `cn()` util) themed to existing CSS vars;
+      admin dashboard tabs, ADMIN badge, and analytics tables/charts use them
+
+## Settings user manual (latest work)
+
+- [x] New `ManualPanel` (`features/settings/components/`) rendered as a
+      "Guide" section in SettingsPanel nav — plain-language manual covering
+      getting started, collections/sites, search, widgets, appearance/themes,
+      lists, sync/checkpoints, import/export, activity, account safety, and
+      keyboard shortcuts
+
+## Settings UX + correctness pass (latest work)
+
+- [x] Settings → Collections gained a **Lists** subsection rendering the
+      previously orphaned `ListsPanel` (lists were unreachable anywhere in the
+      UI); Collections → Styling unchanged
+- [x] Settings → Data now lands on a tool-overview grid (sync, checkpoints,
+      transfer, activity, account) instead of silently defaulting to Sync
+      diagnostics — panel "back" actions return to the overview
+- [x] Language select blank-option fix: `ja-JP`/`zh-CN` had empty labels
+      (日本語 / 中文（简体） restored)
+- [x] Background mode `upload` (valid synced value) now displays as the Image
+      option with the picker reachable, instead of showing no selection and
+      hiding the picker; mode buttons expose `aria-pressed`
+- [x] Unsaved-changes guard: SettingsPanel reports dirty state via
+      `onDirtyChange`; an "Unsaved changes" pill shows in the page header;
+      backdrop/X/Escape/Ctrl+, closes now confirm "Discard unsaved changes?"
+      instead of silently dropping edits (panel Cancel still discards
+      explicitly); Save button shows a busy state while persisting
+- [x] Verified in browser: Data overview + tool navigation, Lists panel,
+      region selects, dirty badge, discard confirm, and save persistence
+      (anonymous local-first; settings mutations queue for sync on sign-in)
+- [x] Hidden developer shortcut Ctrl/⌘+Shift+Alt+A opens the admin login
+      without exposing it in the user-facing shortcut settings or help
+
+## Admin dashboard session controls (latest work)
+
+- [x] Admin navbar is now a compact control row — Back to app, the
+      Website settings/Analytics switcher, Save changes, and End admin
+      session; the “Developer Dashboard Admin” title button and ADMIN badge
+      were removed
+- [x] Added “End admin session” to the admin navbar's right-side controls —
+      it clears the stored admin token/session expiry and returns to the admin
+      key prompt for re-login; unsaved dashboard edits require confirmation
+      before the session ends
+- [x] Accent palette and font option remove buttons now use a transparent
+      `admin-remove-button` style with no native button chrome, keeping
+      muted-to-danger hover feedback
+- [x] Website settings and Analytics navigation moved into the main admin
+      navbar as a compact segmented control (icon-only below `lg`, labeled on
+      larger screens), absolutely centered so the appearing Save changes
+      button cannot shift it; the separate tab strip was removed
+- [x] Branding & meta and Default app looks are now full-width admin sections
+      stacked like Accent palette and Font options; branding fields use a
+      responsive two-column layout inside the wider panel
+- [x] Website settings sections now share consistent headers, padding, and
+      responsive field/action rows; Default app looks is grouped into Color &
+      background and Typography sub-panels so controls do not collide on
+      smaller screens
+- [x] Admin site defaults are now a live fallback layer for user appearance
+      settings: `userSettingsWithSiteDefaults` merges persisted user settings
+      over `keeper_site_config`, and WorkspaceProvider applies the effective
+      theme to the DOM. Appearance fields follow a tri-state override model —
+      persisted `null`/'' means "follow the admin default" (accent Default
+      swatch, background Default mode + per-color resets, font Default option,
+      font-size Default option), while any explicit pick is pinned and survives
+      later admin changes. SettingsPanel hydrates/dirty-checks from the raw
+      persisted overrides and previews the merged result, so untouched fields
+      are never frozen into the user row on save
+- [x] Font size selection now scales the entire UI: every font-size in
+      `tailwind.css` and every `text-[Npx]` arbitrary class is multiplied by
+      `var(--font-scale)` (set by `applyUserSettingsToDom` from `uiSize`), so
+      Small/Medium/Large/Extra large — including the admin-default "Default"
+      option — visibly resizes all text. Widget-internal sizes keep their own
+      `--widget-font-scale`/`cq*` system
+- [x] Added `20261129040000_keeper_user_settings_sanitize_xlarge.sql` so the
+      settings sanitizer accepts `ui_size = 'xlarge'` like the table check and
+      client sync path already do
+- [x] Activity history (spec §15) is now actually populated: `queueMutation`
+      emits local mutations through a new activity bus, `initActivityLogging`
+      (started by WorkspaceProvider) maps collection/bookmark/widget/list/
+      theme/settings/profile ops to user-facing summaries with entity names,
+      skips noisy types (membership/widget_data/user_data/asset), and logs
+      throttled sync failures from sync state. Bulk operations (manifest +
+      browser-HTML import, checkpoint restore, cloud factory reset) are muted
+      and log a single summary event; exports, manual checkpoints, restores,
+      factory resets and sign-out log explicit events. Account deletion was
+      already logged server-side by `keeper_request_deletion`
+- [x] Verified with `npm run typecheck`, `npm run lint`, `npm test`, and
+      `npm run build`
+
+## Sync device/session controls (latest work)
+
+- [x] Sync Diagnostics → Devices now identifies the current install, supports
+      revoke/restore, "Revoke other devices", and Supabase
+      `signOut({ scope: 'others' })` for ending other account sessions
+- [x] Device registration now uses a stable client-generated install id sent
+      as `p_device_id`, so each signed-in browser/profile gets its own
+      `keeper_devices` row instead of collapsing by label+platform; revoked
+      devices return `status: 'revoked'` and sync pauses until restored
+- [x] `pushMutations`/`syncNow` refuse to send changes without an active device
+      registration, closing the null-device bypass for queued mutations
+- [x] Normal sign-out and local data reset now use `signOut({ scope: 'local' })`
+      so ending this device's session no longer logs out every other device
+- [x] Added `20261129050000_keeper_device_control.sql` — `keeper_register_device`
+      accepts `p_device_id` (legacy label+platform fallback kept), new
+      `keeper_restore_device` respects the active-device entitlement limit, and
+      execute grants are limited to authenticated users
+- [x] Verified with `npm run typecheck` and `npm run lint`; migration still
+      needs `npx supabase db push`
 
 ## Known gaps / next priorities
 

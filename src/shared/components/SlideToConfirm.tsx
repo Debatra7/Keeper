@@ -44,7 +44,7 @@ export function SlideToConfirm({
   return (
     <div
       ref={trackRef}
-      className={`relative h-11 w-full touch-none select-none overflow-hidden rounded-full border border-red-400/40 bg-red-400/10 ${
+      className={`relative h-11 w-full touch-none select-none overflow-hidden rounded-full border border-red-400/40 bg-red-400/10 transition-colors duration-150 hover:border-red-400/70 ${
         disabled ? 'opacity-50' : ''
       }`}
     >
@@ -52,7 +52,7 @@ export function SlideToConfirm({
         className="absolute inset-y-0 left-0 bg-red-400/20"
         style={{ width: `${progress * 100}%` }}
       />
-      <span className="pointer-events-none absolute inset-0 grid place-items-center text-[12px] font-semibold tracking-wide text-red-300/80">
+      <span className="pointer-events-none absolute inset-0 grid place-items-center text-[calc(12px_*_var(--font-scale,_1))] font-semibold tracking-wide text-red-300/80">
         {label}
       </span>
       <div
@@ -60,7 +60,7 @@ export function SlideToConfirm({
         tabIndex={disabled ? -1 : 0}
         aria-label={label}
         aria-disabled={disabled}
-        className={`absolute left-1 top-1 grid h-9 w-9 cursor-grab place-items-center rounded-full border border-red-300/60 bg-red-400 text-[#0b0d10] shadow-lg transition-colors active:cursor-grabbing ${
+        className={`absolute left-1 top-1 grid h-9 w-9 cursor-grab place-items-center rounded-full border border-red-300/60 bg-red-400 text-[#0b0d10] shadow-lg transition-[background-color,border-color,box-shadow,scale] duration-150 hover:bg-red-300 hover:shadow-[0_0_24px_rgba(248,113,113,0.55)] active:scale-90 active:cursor-grabbing ${
           disabled ? 'pointer-events-none' : ''
         }`}
         style={{ transform: `translateX(${progress * maxPx}px)` }}

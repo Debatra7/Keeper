@@ -199,12 +199,12 @@ export function Select({
         onClick={() => (open ? closeMenu(true) : openMenu())}
         onKeyDown={onTriggerKeyDown}
         className={cn(
-          'flex w-full items-center justify-between gap-2 rounded-[9px] border border-white/[0.12] bg-white/[0.05] px-3 py-2 text-left text-[13px] text-[var(--text)] backdrop-blur-[14px] transition-[border-color,background,box-shadow] outline-none',
-          'hover:border-white/[0.2] hover:bg-white/[0.08]',
+          'flex w-full items-center justify-between gap-2 rounded-[9px] border border-white/[0.12] bg-white/[0.05] px-3 py-2 text-left text-[calc(13px_*_var(--font-scale,_1))] text-[var(--text)] backdrop-blur-[14px] transition-[border-color,background,box-shadow,translate] duration-150 ease-out',
+          'hover:-translate-y-px hover:border-white/[0.22] hover:bg-white/[0.08] active:scale-[0.99]',
           'focus-visible:border-[var(--accent)] focus-visible:bg-white/[0.08] focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_22%,transparent)]',
           open && 'border-[var(--accent)] bg-white/[0.08]',
           disabled && 'cursor-default opacity-55 hover:border-white/[0.12] hover:bg-white/[0.05]',
-          size === 'sm' && 'min-h-0 rounded-md px-2 py-1 text-[12px]'
+          size === 'sm' && 'min-h-0 rounded-md px-2 py-1 text-[calc(12px_*_var(--font-scale,_1))]'
         )}
       >
         <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-[var(--muted)]')}>
@@ -238,7 +238,7 @@ export function Select({
             }}
           >
             {options.length === 0 && (
-              <div className="px-2.5 py-2.5 text-center text-[12px] text-[var(--muted)]">
+              <div className="px-2.5 py-2.5 text-center text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
                 {placeholder}
               </div>
             )}
@@ -256,7 +256,7 @@ export function Select({
                   onClick={() => choose(opt)}
                   onMouseEnter={() => !opt.disabled && setActiveIdx(i)}
                   className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] text-[var(--text)] transition-colors',
+                    'group flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[calc(12.5px_*_var(--font-scale,_1))] text-[var(--text)] transition-[background-color,translate] duration-150 ease-out hover:translate-x-0.5',
                     opt.disabled && 'cursor-default opacity-45',
                     isActive && !opt.disabled && 'bg-white/[0.07]',
                     !isActive && !opt.disabled && 'hover:bg-white/[0.05]',
@@ -266,7 +266,7 @@ export function Select({
                   {opt.icon && (
                     <span
                       className={cn(
-                        'grid h-6 w-6 shrink-0 place-items-center rounded-md border',
+                        'grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-transform duration-200 ease-out group-hover:scale-110',
                         opt.tone === 'danger'
                           ? 'border-red-400/30 bg-red-400/10 text-red-400'
                           : 'border-[var(--line)] text-[var(--muted)]'
@@ -276,16 +276,11 @@ export function Select({
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        'block truncate',
-                        opt.tone === 'danger' && 'text-red-300'
-                      )}
-                    >
+                    <span className={cn('block truncate', opt.tone === 'danger' && 'text-red-300')}>
                       {opt.label}
                     </span>
                     {opt.description && (
-                      <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
+                      <span className="mt-0.5 block truncate text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
                         {opt.description}
                       </span>
                     )}

@@ -41,16 +41,17 @@ function validTimeZone(v: string | null | undefined): string | null {
   }
 }
 
-export function regionPrefsFromSettings(
-  s: Partial<UserSettings> | null | undefined
-): RegionPrefs {
+export function regionPrefsFromSettings(s: Partial<UserSettings> | null | undefined): RegionPrefs {
   const dateStyle = s?.dateStyle;
   return {
     locale: validLocale(s?.locale),
     timeZone: validTimeZone(s?.timezone),
     timeFormat: s?.timeFormat === '12' || s?.timeFormat === '24' ? s.timeFormat : null,
     dateStyle:
-      dateStyle === 'short' || dateStyle === 'medium' || dateStyle === 'long' || dateStyle === 'full'
+      dateStyle === 'short' ||
+      dateStyle === 'medium' ||
+      dateStyle === 'long' ||
+      dateStyle === 'full'
         ? dateStyle
         : null,
   };
@@ -96,6 +97,8 @@ export interface RegionFormatters {
   date(value: DateInput): string;
   /** Time only (h:mm), honoring the 12/24-hour preference. */
   time(value: DateInput): string;
+  /** Time with seconds, honoring the 12/24-hour preference. */
+  timeWithSeconds(value: DateInput): string;
   /** Date + time combined. */
   dateTime(value: DateInput): string;
   /** Calendar parts of `value` as seen in the configured timezone. */
@@ -126,14 +129,15 @@ export function createRegionFormatters(prefs: RegionPrefs): RegionFormatters {
   });
   const toDate = (v: DateInput) => (v instanceof Date ? v : new Date(v));
 
+  const hour12 = prefs.timeFormat === '12' ? true : prefs.timeFormat === '24' ? false : undefined;
   const timeOptions: Intl.DateTimeFormatOptions = {
     hour: '2-digit',
     minute: '2-digit',
-    ...(prefs.timeFormat === '12'
-      ? { hour12: true }
-      : prefs.timeFormat === '24'
-        ? { hour12: false }
-        : {}),
+    ...(hour12 === undefined ? {} : { hour12 }),
+  };
+  const timeWithSecondsOptions: Intl.DateTimeFormatOptions = {
+    ...timeOptions,
+    second: '2-digit',
   };
   const dateOptions: Intl.DateTimeFormatOptions = prefs.dateStyle
     ? { dateStyle: prefs.dateStyle }
@@ -143,7 +147,9 @@ export function createRegionFormatters(prefs: RegionPrefs): RegionFormatters {
     format: (value, options) => formatter(options).format(toDate(value)),
     date: (value) => formatter(dateOptions).format(toDate(value)),
     time: (value) => formatter(timeOptions).format(toDate(value)),
-    dateTime: (value) => `${formatter(dateOptions).format(toDate(value))}, ${formatter(timeOptions).format(toDate(value))}`,
+    timeWithSeconds: (value) => formatter(timeWithSecondsOptions).format(toDate(value)),
+    dateTime: (value) =>
+      `${formatter(dateOptions).format(toDate(value))}, ${formatter(timeOptions).format(toDate(value))}`,
     zonedParts: (value) => {
       const parts = partsFormatter.formatToParts(toDate(value));
       const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';

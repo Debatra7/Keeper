@@ -55,4 +55,7 @@ Diagnostics UI: `src/features/sync/components/SyncDiagnostics.tsx`.
 
 `SyncStatusBadge` (topbar) reflects live engine state via `useSyncEngine` +
 kv flags. `SyncDiagnostics` shows sync mode, backlog size/bytes, last errors,
-queued mutation details, and device info (register/revoke).
+queued mutation details, and device info. Devices register with a stable
+client-generated id (`deviceInstallId` → `keeper_devices.id`), support
+revoke/restore, and can be paired with Supabase `signOut({ scope: 'others' })`
+to end other account sessions.

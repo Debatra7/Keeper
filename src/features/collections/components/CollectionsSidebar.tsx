@@ -67,7 +67,9 @@ export function CollectionsSidebar() {
               style={{ background: c.color ?? 'var(--accent)' }}
             />
             <span className="min-w-0 flex-1 truncate">{c.name}</span>
-            <span className="text-[10px] text-[var(--muted)]">{counts?.get(c.id) ?? 0}</span>
+            <span className="text-[calc(10px_*_var(--font-scale,_1))] text-[var(--muted)]">
+              {counts?.get(c.id) ?? 0}
+            </span>
           </button>
           <button
             className="absolute right-1 top-1/2 hidden -translate-y-1/2 rounded p-1 text-[var(--muted)] hover:text-[var(--text)] group-hover:block"

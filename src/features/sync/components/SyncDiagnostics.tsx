@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   onSyncState,
@@ -10,10 +10,15 @@ import {
 import { rpc, isSupabaseConfigured, supabase } from '../../../infrastructure/supabase/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { db, kvGet, pendingBytes } from '../../../infrastructure/local-store/db';
-import { AUTOMATED_SYNC_KEY, SYNC_ENABLED_KEY } from '../../../shared/constants/config';
+import {
+  AUTOMATED_SYNC_KEY,
+  DEVICE_ID_KEY,
+  SYNC_ENABLED_KEY,
+} from '../../../shared/constants/config';
 import type { PendingMutation } from '../../../shared/types/domain';
 import { formatBytes, timeAgo } from '../../../shared/utilities/core';
 import { useToast } from '../../../shared/components/Toast';
+import { useConfirm } from '../../../shared/components/ConfirmDialog';
 import { ToggleRow } from '../../../shared/components/ToggleRow';
 import {
   AlertTriangle,
@@ -27,12 +32,14 @@ import {
   LayoutGrid,
   Link2,
   List,
+  LogOut,
   Palette,
   RefreshCw,
   RotateCcw,
   Settings,
   Smartphone,
   Trash2,
+  Undo2,
   User,
   type LucideIcon,
 } from 'lucide-react';
@@ -81,6 +88,7 @@ interface DeviceRow {
 export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
   const { mode } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const contextMenu = useContextMenu();
   const [state, setState] = useState<SyncState | null>(null);
   // Live flags — stay in sync with the topbar badge toggles.
@@ -88,6 +96,8 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
   const autoSync = useLiveQuery(() => kvGet<boolean>(AUTOMATED_SYNC_KEY), []) ?? true;
   const [bytes, setBytes] = useState(0);
   const [devices, setDevices] = useState<DeviceRow[]>([]);
+  const [deviceAction, setDeviceAction] = useState<string | null>(null);
+  const currentDeviceId = useLiveQuery(() => kvGet<string>(DEVICE_ID_KEY), []) ?? null;
   const [syncing, setSyncing] = useState(false);
   const [showAllProblems, setShowAllProblems] = useState(false);
   const [expandedProblem, setExpandedProblem] = useState<string | null>(null);
@@ -97,21 +107,25 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
     return rows.sort((a, b) => b.attempts - a.attempts || b.createdAt.localeCompare(a.createdAt));
   }, []);
 
+  const loadDevices = useCallback(async () => {
+    if (mode !== 'authenticated' || !isSupabaseConfigured || !supabase) {
+      setDevices([]);
+      return;
+    }
+    const { data, error } = await supabase
+      .from('keeper_devices')
+      .select('id, device_label, platform, app_version, last_seen_at, registered_at, revoked_at')
+      .order('last_seen_at', { ascending: false });
+    if (!error) setDevices((data ?? []) as DeviceRow[]);
+  }, [mode]);
+
   useEffect(() => onSyncState(setState), []);
   useEffect(() => {
     void pendingBytes().then(setBytes);
   }, [state?.pending, state?.status]);
   useEffect(() => {
-    if (mode !== 'authenticated' || !isSupabaseConfigured) return;
-    void (async () => {
-      if (!supabase) return;
-      const { data } = await supabase
-        .from('keeper_devices')
-        .select('id, device_label, platform, app_version, last_seen_at, registered_at, revoked_at')
-        .order('last_seen_at', { ascending: false });
-      setDevices((data ?? []) as DeviceRow[]);
-    })();
-  }, [mode, state?.status]);
+    void loadDevices();
+  }, [loadDevices, state?.status]);
 
   const sync = async () => {
     setSyncing(true);
@@ -123,12 +137,92 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const revoke = async (id: string) => {
-    await rpc('keeper_revoke_device', { p_device_id: id });
-    setDevices((ds) =>
-      ds.map((d) => (d.id === id ? { ...d, revoked_at: new Date().toISOString() } : d))
-    );
-    toast('success', 'Device revoked');
+  const revoke = async (device: DeviceRow) => {
+    const ok = await confirm({
+      title: 'Revoke device?',
+      message: `Revoke sync access for ${device.device_label || device.platform}? It will stop pushing changes until restored.`,
+      confirmLabel: 'Revoke',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setDeviceAction(`revoke:${device.id}`);
+    try {
+      await rpc('keeper_revoke_device', { p_device_id: device.id });
+      await loadDevices();
+      toast(
+        'success',
+        device.id === currentDeviceId
+          ? 'This device was revoked — sync is paused here.'
+          : 'Device revoked'
+      );
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not revoke device');
+    } finally {
+      setDeviceAction(null);
+    }
+  };
+
+  const restore = async (device: DeviceRow) => {
+    setDeviceAction(`restore:${device.id}`);
+    try {
+      await rpc('keeper_restore_device', { p_device_id: device.id });
+      await loadDevices();
+      toast('success', 'Device restored');
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not restore device');
+    } finally {
+      setDeviceAction(null);
+    }
+  };
+
+  const revokeOtherDevices = async () => {
+    const targets = devices.filter((d) => !d.revoked_at && d.id !== currentDeviceId);
+    if (targets.length === 0) {
+      toast('info', 'No other active devices');
+      return;
+    }
+    const ok = await confirm({
+      title: 'Revoke other devices?',
+      message: `This revokes sync access for ${targets.length} other device${targets.length === 1 ? '' : 's'}. This device stays active.`,
+      confirmLabel: 'Revoke all',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setDeviceAction('revoke-others');
+    try {
+      for (const d of targets) {
+        await rpc('keeper_revoke_device', { p_device_id: d.id });
+      }
+      await loadDevices();
+      toast('success', `Revoked ${targets.length} device${targets.length === 1 ? '' : 's'}`);
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not revoke devices');
+    } finally {
+      setDeviceAction(null);
+    }
+  };
+
+  const signOutOtherSessions = async () => {
+    const ok = await confirm({
+      title: 'Sign out other sessions?',
+      message:
+        'This signs out every other browser/device session for this account. This device stays signed in.',
+      confirmLabel: 'Sign out others',
+      tone: 'warning',
+    });
+    if (!ok) return;
+    setDeviceAction('signout-others');
+    try {
+      if (!supabase) throw new Error('supabase_not_configured');
+      const { error } = await supabase.auth.signOut({ scope: 'others' });
+      if (error) throw error;
+      toast('success', 'Other sessions signed out');
+      await loadDevices();
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Could not sign out other sessions');
+    } finally {
+      setDeviceAction(null);
+    }
   };
 
   const copy = async (text: string, message = 'Copied') => {
@@ -189,18 +283,25 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
           { icon: Copy }
         ),
         contextMenuDivider,
-        contextMenuItem('revoke', 'Revoke device', () => void revoke(device.id), {
-          icon: Trash2,
-          danger: true,
-          disabled: revoked,
-        }),
+        ...(revoked
+          ? [
+              contextMenuItem('restore', 'Restore device', () => void restore(device), {
+                icon: Undo2,
+              }),
+            ]
+          : [
+              contextMenuItem('revoke', 'Revoke device', () => void revoke(device), {
+                icon: Trash2,
+                danger: true,
+              }),
+            ]),
       ],
     });
   };
 
   if (mode !== 'authenticated') {
     return (
-      <div className="mx-auto max-w-xl p-6 text-[13px] text-[var(--muted)]">
+      <div className="mx-auto max-w-xl p-6 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
         <p>Cloud sync requires an account. Your anonymous workspace stays on this device.</p>
       </div>
     );
@@ -217,8 +318,8 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
 
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold">Sync now</div>
-          <div className="text-[11px] text-[var(--muted)]">
+          <div className="text-[calc(13px_*_var(--font-scale,_1))] font-semibold">Sync now</div>
+          <div className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
             Push queued changes to your account and pull the latest from other devices.
             {state?.lastSyncAt ? ` Last sync ${timeAgo(state.lastSyncAt)}.` : ''}
           </div>
@@ -261,12 +362,12 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
       </div>
 
       {state?.lastError && (
-        <div className="mb-5 rounded-lg border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 text-[12px] text-[var(--danger)]">
+        <div className="mb-5 rounded-lg border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 text-[calc(12px_*_var(--font-scale,_1))] text-[var(--danger)]">
           <div className="flex items-start justify-between gap-2">
             <div className="font-medium">{state.lastError}</div>
             <button
               type="button"
-              className="btn ghost !min-h-6 shrink-0 !px-2 !text-[11px]"
+              className="btn ghost !min-h-6 shrink-0 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
               onClick={() =>
                 void copy(
                   [state.lastError, ...(state.lastErrors ?? [])].join('\n'),
@@ -290,56 +391,105 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
       )}
 
       {!state?.online && (
-        <div className="mb-5 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-[12px] text-amber-300">
+        <div className="mb-5 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-[calc(12px_*_var(--font-scale,_1))] text-amber-300">
           You appear to be offline — mutations will queue and sync when connectivity returns.
         </div>
       )}
 
-      <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-        <Smartphone size={14} /> Devices
-      </h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-[calc(13px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide text-[var(--muted)]">
+          <Smartphone size={14} /> Devices
+        </h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            className="btn ghost !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
+            disabled={deviceAction !== null}
+            onClick={() => void revokeOtherDevices()}
+          >
+            <Trash2 size={12} /> Revoke others
+          </button>
+          <button
+            type="button"
+            className="btn ghost !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
+            disabled={deviceAction !== null}
+            onClick={() => void signOutOtherSessions()}
+          >
+            <LogOut size={12} /> Sign out other sessions
+          </button>
+        </div>
+      </div>
+      <p className="mb-2 text-[calc(11px_*_var(--font-scale,_1))] leading-snug text-[var(--muted)]">
+        Revoking blocks sync on that install; signing out other sessions ends their account login.
+        Right-click a device for more options.
+      </p>
       <div className="flex flex-col gap-2">
         {devices.map((d) => (
           <div
             key={d.id}
-            className="panel flex items-center gap-3 px-3.5 py-2.5 text-[12.5px]"
+            className="panel flex items-center gap-3 px-3.5 py-2.5 text-[calc(12.5px_*_var(--font-scale,_1))]"
             onContextMenu={(event) => openDeviceMenu(event, d)}
           >
             <div className="min-w-0 flex-1">
-              <div className="font-medium">{d.device_label || d.platform}</div>
-              <div className="text-[11px] text-[var(--muted)]">
+              <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                <span className="truncate">{d.device_label || d.platform}</span>
+                {d.id === currentDeviceId && (
+                  <span className="chip !text-[calc(10px_*_var(--font-scale,_1))] text-[var(--accent)]">
+                    this device
+                  </span>
+                )}
+              </div>
+              <div className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
                 {d.platform} · v{d.app_version ?? '?'} · seen {timeAgo(d.last_seen_at)}
               </div>
             </div>
-            {d.revoked_at ? (
-              <span className="chip !text-[10px] text-[var(--danger)]">revoked</span>
-            ) : (
-              <button
-                className="btn danger !min-h-7 !px-2.5 !text-[11px]"
-                onClick={() => void revoke(d.id)}
-              >
-                Revoke
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {d.revoked_at && (
+                <span className="chip !text-[calc(10px_*_var(--font-scale,_1))] text-[var(--danger)]">
+                  revoked
+                </span>
+              )}
+              {d.revoked_at ? (
+                <button
+                  className="btn !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
+                  disabled={deviceAction !== null}
+                  onClick={() => void restore(d)}
+                >
+                  <Undo2 size={12} />
+                  {deviceAction === `restore:${d.id}` ? 'Restoring…' : 'Restore'}
+                </button>
+              ) : (
+                <button
+                  className="btn danger !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
+                  disabled={deviceAction !== null}
+                  onClick={() => void revoke(d)}
+                >
+                  <Trash2 size={12} />
+                  {deviceAction === `revoke:${d.id}` ? 'Revoking…' : 'Revoke'}
+                </button>
+              )}
+            </div>
           </div>
         ))}
         {devices.length === 0 && (
-          <p className="text-[12px] text-[var(--muted)]">No registered devices yet.</p>
+          <p className="text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
+            No registered devices yet.
+          </p>
         )}
       </div>
 
       {(problemMutations?.length ?? 0) > 0 && (
         <div className="mt-6">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+            <h3 className="flex items-center gap-2 text-[calc(13px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide text-[var(--muted)]">
               <AlertTriangle size={14} className="text-[var(--danger)]" /> Mutations needing
               attention
-              <span className="chip !text-[10px] !text-[var(--danger)]">
+              <span className="chip !text-[calc(10px_*_var(--font-scale,_1))] !text-[var(--danger)]">
                 {problemMutations!.length}
               </span>
             </h3>
             <button
-              className="btn !min-h-7 !px-2.5 !text-[11px]"
+              className="btn !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
               disabled={syncing}
               onClick={() => void retryAllProblems()}
             >
@@ -352,7 +502,10 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
                 const Icon = ENTITY_ICONS[m.entityType] ?? Database;
                 const expanded = expandedProblem === m.mutationId;
                 return (
-                  <div key={m.mutationId} className="panel px-3.5 py-2.5 text-[12px]">
+                  <div
+                    key={m.mutationId}
+                    className="panel px-3.5 py-2.5 text-[calc(12px_*_var(--font-scale,_1))]"
+                  >
                     <div className="flex items-center gap-2.5">
                       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-[var(--line)] text-[var(--muted)]">
                         <Icon size={14} />
@@ -363,16 +516,16 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
                             {m.entityType.replace('_', ' ')}
                           </span>
                           <span
-                            className={`rounded border px-1.5 py-px font-mono text-[9.5px] font-semibold uppercase tracking-wide ${OP_TONES[m.op] ?? OP_TONES.upsert}`}
+                            className={`rounded border px-1.5 py-px font-mono text-[calc(9.5px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide ${OP_TONES[m.op] ?? OP_TONES.upsert}`}
                           >
                             {m.op}
                           </span>
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--muted)]">
+                        <div className="mt-0.5 truncate font-mono text-[calc(10.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
                           {m.entityId}
                         </div>
                       </div>
-                      <div className="shrink-0 text-right text-[10.5px] leading-tight text-[var(--muted)]">
+                      <div className="shrink-0 text-right text-[calc(10.5px_*_var(--font-scale,_1))] leading-tight text-[var(--muted)]">
                         <div>
                           {m.attempts} attempt{m.attempts === 1 ? '' : 's'}
                         </div>
@@ -395,20 +548,20 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
                       </button>
                     </div>
                     {m.lastError && (
-                      <div className="mt-2 break-words rounded-md border border-[var(--danger)]/25 bg-[var(--danger)]/10 px-2.5 py-2 text-[11px] leading-snug text-[var(--danger)]">
+                      <div className="mt-2 break-words rounded-md border border-[var(--danger)]/25 bg-[var(--danger)]/10 px-2.5 py-2 text-[calc(11px_*_var(--font-scale,_1))] leading-snug text-[var(--danger)]">
                         {m.lastError}
                       </div>
                     )}
                     <div className="mt-2 flex items-center gap-1.5">
                       <button
-                        className="btn !min-h-7 !px-2.5 !text-[11px]"
+                        className="btn !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
                         onClick={() => void retryMutation(m)}
                       >
                         <RefreshCw size={12} /> Retry
                       </button>
                       {m.lastError && (
                         <button
-                          className="btn ghost !min-h-7 !px-2 !text-[11px]"
+                          className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
                           onClick={() =>
                             void copy(
                               `${m.entityType} ${m.entityId} (${m.op}): ${m.lastError}`,
@@ -422,7 +575,7 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
                     </div>
                     {expanded && (
                       <div className="mt-2 rounded-lg border border-[var(--line)] bg-black/30 p-2.5">
-                        <div className="mb-1.5 flex items-center justify-between text-[10px] uppercase tracking-wide text-[var(--muted)]">
+                        <div className="mb-1.5 flex items-center justify-between text-[calc(10px_*_var(--font-scale,_1))] uppercase tracking-wide text-[var(--muted)]">
                           <span>Payload</span>
                           <button
                             type="button"
@@ -434,10 +587,10 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
                             Copy JSON
                           </button>
                         </div>
-                        <pre className="max-h-44 overflow-auto font-mono text-[10.5px] leading-relaxed text-[var(--muted)]">
+                        <pre className="max-h-44 overflow-auto font-mono text-[calc(10.5px_*_var(--font-scale,_1))] leading-relaxed text-[var(--muted)]">
                           {JSON.stringify(m.data, null, 2)}
                         </pre>
-                        <div className="mt-1.5 font-mono text-[10px] text-[var(--muted)]">
+                        <div className="mt-1.5 font-mono text-[calc(10px_*_var(--font-scale,_1))] text-[var(--muted)]">
                           id {m.mutationId} · client {m.clientTime}
                           {m.seq != null ? ` · seq ${m.seq}` : ''}
                         </div>
@@ -451,7 +604,7 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
           {problemMutations!.length > PROBLEMS_PAGE && (
             <button
               type="button"
-              className="btn ghost mt-2 !min-h-7 !px-2.5 !text-[11px]"
+              className="btn ghost mt-2 !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
               onClick={() => setShowAllProblems((v) => !v)}
             >
               {showAllProblems ? 'Show less' : `Show all ${problemMutations!.length} mutations`}
@@ -460,7 +613,7 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      <p className="mt-4 text-[11px] text-[var(--muted)]">
+      <p className="mt-4 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
         Pending mutations are never discarded — they retry with stable IDs until the server
         acknowledges them.
       </p>
@@ -474,8 +627,12 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="panel p-3">
-      <div className="text-[10px] uppercase tracking-wide text-[var(--muted)]">{label}</div>
-      <div className="mt-0.5 truncate text-[15px] font-semibold">{value}</div>
+      <div className="text-[calc(10px_*_var(--font-scale,_1))] uppercase tracking-wide text-[var(--muted)]">
+        {label}
+      </div>
+      <div className="mt-0.5 truncate text-[calc(15px_*_var(--font-scale,_1))] font-semibold">
+        {value}
+      </div>
     </div>
   );
 }

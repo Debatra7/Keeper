@@ -71,7 +71,7 @@ export function ToggleRow({
             {badge && (
               <span
                 className={cn(
-                  'rounded-full border px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide',
+                  'rounded-full border px-1.5 py-px text-[calc(9px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide',
                   on ? TONE_BADGE[tone] : MUTED_BADGE
                 )}
               >

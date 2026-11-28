@@ -32,7 +32,7 @@ export function ResetPasswordScreen() {
       setError(
         err instanceof Error
           ? 'This reset link is invalid or has expired. Request a new one.'
-          : 'Could not update password',
+          : 'Could not update password'
       );
     } finally {
       setBusy(false);
@@ -44,7 +44,7 @@ export function ResetPasswordScreen() {
       <div className="panel w-full max-w-sm p-7">
         <div className="mb-1 flex items-center gap-2.5">
           <div
-            className="grid h-9 w-9 place-items-center rounded-xl text-[15px] font-bold text-[#101116]"
+            className="grid h-9 w-9 place-items-center rounded-xl text-[calc(15px_*_var(--font-scale,_1))] font-bold text-[#101116]"
             style={{
               background: `linear-gradient(135deg, ${ACCENT_PALETTE[0]}, ${ACCENT_PALETTE[4]})`,
             }}
@@ -52,21 +52,25 @@ export function ResetPasswordScreen() {
             K
           </div>
           <div>
-            <h1 className="text-[17px] font-semibold leading-tight">Keeper</h1>
-            <p className="text-[11px] text-[var(--muted)]">your space on the web</p>
+            <h1 className="text-[calc(17px_*_var(--font-scale,_1))] font-semibold leading-tight">
+              Keeper
+            </h1>
+            <p className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
+              your space on the web
+            </p>
           </div>
         </div>
-        <p className="mb-5 mt-3 text-[13px] text-[var(--muted)]">
+        <p className="mb-5 mt-3 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
           Choose a new password for your account.
         </p>
 
         {mode === 'loading' ? (
-          <p className="flex items-center gap-2 text-[13px] text-[var(--muted)]">
+          <p className="flex items-center gap-2 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
             <Loader2 size={14} className="animate-spin" /> Verifying reset link…
           </p>
         ) : done ? (
           <div className="flex flex-col gap-3">
-            <p className="flex items-center gap-2 text-[13px] text-[var(--ok)]">
+            <p className="flex items-center gap-2 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--ok)]">
               <CheckCircle2 size={15} /> Password updated. You have been signed out — sign in with
               your new password.
             </p>
@@ -106,7 +110,11 @@ export function ResetPasswordScreen() {
                 autoComplete="new-password"
               />
             </div>
-            {error && <p className="text-[12px] text-[var(--danger)]">{error}</p>}
+            {error && (
+              <p className="text-[calc(12px_*_var(--font-scale,_1))] text-[var(--danger)]">
+                {error}
+              </p>
+            )}
             <button type="submit" className="btn primary" disabled={busy}>
               {busy && <Loader2 size={14} className="animate-spin" />}
               Update password
@@ -114,7 +122,7 @@ export function ResetPasswordScreen() {
           </form>
         ) : (
           <div className="flex flex-col gap-3">
-            <p className="text-[13px] text-[var(--muted)]">
+            <p className="text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
               This reset link is invalid or has expired. Request a new one from the sign-in screen.
             </p>
             <a className="btn" href="/">

@@ -6,6 +6,11 @@ import { clearAdminSession, getAdminSessionRemainingMs, isAdminAuthenticated } f
 export function AdminPage({ onExit }: { onExit: () => void }) {
   const [authed, setAuthed] = useState<boolean>(() => isAdminAuthenticated());
 
+  const endAdminSession = () => {
+    clearAdminSession();
+    setAuthed(false);
+  };
+
   useEffect(() => {
     if (!authed) return;
     const remainingMs = getAdminSessionRemainingMs();
@@ -24,5 +29,5 @@ export function AdminPage({ onExit }: { onExit: () => void }) {
   if (!authed) {
     return <AdminAuth onSuccess={() => setAuthed(true)} onExit={onExit} />;
   }
-  return <AdminDashboard onExit={onExit} />;
+  return <AdminDashboard onExit={onExit} onSessionEnd={endAdminSession} />;
 }

@@ -1,4 +1,10 @@
 import { supabase } from '../../infrastructure/supabase/client';
+import { db } from '../../infrastructure/local-store/db';
+import {
+  onMutationActivity,
+  onSyncState,
+  type MutationActivity,
+} from '../../infrastructure/sync-engine/engine';
 
 // Activity history (spec §15): user-visible events, distinct from the sync
 // change log. Minimized payloads; never stores bookmark contents/URLs.
@@ -44,4 +50,82 @@ export async function listActivity(limit = 100): Promise<ActivityEvent[]> {
     summary: r.summary,
     createdAt: r.created_at,
   }));
+}
+
+// ---- local mutation -> activity events ----
+// queueMutation emits every local write; we translate the meaningful entity
+// operations into history entries and skip noisy/internal ones.
+
+const SKIP_ENTITY_TYPES = new Set(['membership', 'widget_data', 'user_data', 'asset']);
+const VERB: Record<string, string> = {
+  insert: 'added',
+  update: 'updated',
+  delete: 'deleted',
+  upsert: 'updated',
+};
+
+async function entityLabel(e: MutationActivity): Promise<{ noun: string; name: string }> {
+  const clip = (s: string | null | undefined) => (s ? `"${s.slice(0, 80)}"` : '');
+  try {
+    switch (e.entityType) {
+      case 'collection': {
+        const r = await db.collections.get(e.entityId);
+        return { noun: 'Collection', name: clip(r?.name) };
+      }
+      case 'bookmark': {
+        const r = await db.bookmarks.get(e.entityId);
+        return { noun: 'Bookmark', name: clip(r?.name) };
+      }
+      case 'widget': {
+        const r = await db.widgets.get(e.entityId);
+        return { noun: 'Widget', name: clip(r?.widgetType) };
+      }
+      case 'list': {
+        const r = await db.lists.get(e.entityId);
+        return { noun: 'List', name: clip(r?.name) };
+      }
+      case 'list_item':
+        return { noun: 'List item', name: '' };
+      case 'theme': {
+        const r = await db.themes.get(e.entityId);
+        return { noun: 'Theme', name: clip(r?.name) };
+      }
+      case 'settings':
+        return { noun: 'Settings', name: '' };
+      case 'profile':
+        return { noun: 'Profile', name: '' };
+      default:
+        return { noun: e.entityType, name: '' };
+    }
+  } catch {
+    return { noun: e.entityType, name: '' };
+  }
+}
+
+async function recordMutationActivity(e: MutationActivity) {
+  if (SKIP_ENTITY_TYPES.has(e.entityType)) return;
+  // List-item text edits fire on every keystroke-save; only structural ops matter.
+  if (e.entityType === 'list_item' && e.op === 'update') return;
+  const { noun, name } = await entityLabel(e);
+  const verb = VERB[e.op] ?? e.op;
+  await logActivity(`${e.entityType}_${e.op}`, `${noun} ${name} ${verb}`.replace(/\s+/g, ' '));
+}
+
+let lastSyncFailureAt = 0;
+async function logSyncFailureThrottled(message: string) {
+  const now = Date.now();
+  if (now - lastSyncFailureAt < 10 * 60_000) return;
+  lastSyncFailureAt = now;
+  await logActivity('sync_failed', `Sync failed: ${message.slice(0, 300)}`);
+}
+
+let activityLoggingStarted = false;
+/** Wire local mutations + sync state into the activity log. Call once at app start. */
+export function initActivityLogging() {
+  if (activityLoggingStarted) return;
+  activityLoggingStarted = true;
+  onMutationActivity((e) => void recordMutationActivity(e));
+  onSyncState((s) => {
+    if (s.status === 'error' && s.lastError) void logSyncFailureThrottled(s.lastError);
+  });
 }

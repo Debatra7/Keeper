@@ -177,7 +177,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                   </button>
                 )}
                 <button
-                  className={`btn !min-h-[38px] !px-3 !text-[12px] ${styles.button}`}
+                  className={`btn !min-h-[38px] !px-3 !text-[calc(12px_*_var(--font-scale,_1))] ${styles.button}`}
                   onClick={() => settle(true)}
                   autoFocus
                 >

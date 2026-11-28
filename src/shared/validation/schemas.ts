@@ -90,7 +90,7 @@ export const settingsSchema = z.object({
   backgroundColor2: z.string().nullish(),
   backgroundImage: imageRefSchema.optional(),
   fontFamily: z.string().max(100).nullish(),
-  uiSize: z.enum(['small', 'medium', 'large']).nullish(),
+  uiSize: z.enum(['small', 'medium', 'large', 'xlarge']).nullish(),
   searchPosition: z.object({ x: z.number(), y: z.number() }).nullish(),
   wallpaperUrls: z.array(z.string().url().max(2048)).max(20).nullish(),
   locale: z.string().max(20).nullish(),

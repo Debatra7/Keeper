@@ -101,7 +101,7 @@ export function WidgetBoard() {
         />
       ))}
       {(!widgets || widgets.length === 0) && (
-        <div className="grid h-full place-items-center text-[13px] text-[var(--muted)]">
+        <div className="grid h-full place-items-center text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
           Your dashboard is empty — add a widget to get started.
         </div>
       )}
@@ -132,7 +132,7 @@ export function WidgetBoard() {
                   key={t}
                   type="button"
                   role="menuitem"
-                  className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-[12.5px] capitalize text-[var(--text)] transition-colors hover:bg-white/[0.06]"
+                  className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-[calc(12.5px_*_var(--font-scale,_1))] capitalize text-[var(--text)] transition-colors hover:bg-white/[0.06]"
                   onClick={() => void addWidget(t)}
                 >
                   {t}
@@ -324,7 +324,11 @@ function WidgetContent({ widget: w }: { widget: Widget }) {
     case 'countdown':
       return <CountdownWidget widget={w} />;
     default:
-      return <div className="text-[12px] text-[var(--muted)]">{w.widgetType}</div>;
+      return (
+        <div className="text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
+          {w.widgetType}
+        </div>
+      );
   }
 }
 
@@ -337,8 +341,10 @@ function ClockWidget() {
   }, []);
   return (
     <div className="flex h-full flex-col justify-center">
-      <div className="text-[26px] font-medium leading-none tracking-tight">{fmt.time(now)}</div>
-      <div className="mt-1 text-[11px] text-[var(--muted)]">
+      <div className="text-[calc(26px_*_var(--font-scale,_1))] font-medium leading-none tracking-tight">
+        {fmt.time(now)}
+      </div>
+      <div className="mt-1 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
         {fmt.format(now, { weekday: 'long', month: 'long', day: 'numeric' })}
       </div>
     </div>
@@ -361,8 +367,8 @@ function CalendarWidget() {
   const title = fmt.format(now, { month: 'long', year: 'numeric' });
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-2 text-[12px] font-semibold">{title}</div>
-      <div className="grid flex-1 grid-cols-7 gap-0.5 text-center text-[10px]">
+      <div className="mb-2 text-[calc(12px_*_var(--font-scale,_1))] font-semibold">{title}</div>
+      <div className="grid flex-1 grid-cols-7 gap-0.5 text-center text-[calc(10px_*_var(--font-scale,_1))]">
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
           <span key={i} className="py-0.5 text-[var(--muted)]">
             {d}
@@ -373,9 +379,7 @@ function CalendarWidget() {
             key={i}
             className={cn(
               'grid place-items-center rounded py-0.5',
-              d === parts.day
-                ? 'bg-[var(--accent)] font-bold text-[#101116]'
-                : 'text-[var(--text)]'
+              d === parts.day ? 'bg-[var(--accent)] font-bold text-[#101116]' : 'text-[var(--text)]'
             )}
           >
             {d ?? ''}
@@ -398,7 +402,7 @@ function NotesWidget({ widget: w }: { widget: Widget }) {
   };
   return (
     <textarea
-      className="h-full w-full resize-none bg-transparent text-[13px] leading-relaxed outline-none placeholder:text-[var(--muted)]"
+      className="h-full w-full resize-none bg-transparent text-[calc(13px_*_var(--font-scale,_1))] leading-relaxed outline-none placeholder:text-[var(--muted)]"
       placeholder="Jot something down…"
       value={value}
       onChange={(e) => setText(e.target.value)}
@@ -433,7 +437,7 @@ function ListWidget({ widget: w }: { widget: Widget }) {
         }}
         options={(lists ?? []).map((l) => ({ value: l.id, label: l.name }))}
       />
-      <ul className="flex-1 space-y-1 overflow-y-auto text-[12px]">
+      <ul className="flex-1 space-y-1 overflow-y-auto text-[calc(12px_*_var(--font-scale,_1))]">
         {(items ?? []).map((i) => (
           <li key={i.id} className="truncate">
             {i.url || i.bookmarkId ? (
@@ -468,17 +472,17 @@ function CountdownWidget({ widget: w }: { widget: Widget }) {
     <div className="flex h-full flex-col justify-center gap-1.5">
       <input
         type="date"
-        className="w-full rounded-md border border-[var(--line)] bg-transparent px-2 py-1 text-[12px]"
+        className="w-full rounded-md border border-[var(--line)] bg-transparent px-2 py-1 text-[calc(12px_*_var(--font-scale,_1))]"
         value={date}
         onChange={(e) => {
           setDate(e.target.value);
           void saveWidget({ config: { ...w.config, target: e.target.value } }, w.id);
         }}
       />
-      <div className="text-[22px] font-medium">
+      <div className="text-[calc(22px_*_var(--font-scale,_1))] font-medium">
         {days === null ? '—' : days >= 0 ? `${days}d` : `${-days}d ago`}
       </div>
-      <div className="text-[10px] text-[var(--muted)]">
+      <div className="text-[calc(10px_*_var(--font-scale,_1))] text-[var(--muted)]">
         {target ? fmt.date(target) : 'pick a date'}
       </div>
     </div>

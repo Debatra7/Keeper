@@ -1,14 +1,25 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, kvGet, kvSet } from '../../infrastructure/local-store/db';
 import { useAuth } from '../auth/AuthProvider';
 import { getLimits, shouldPromptLogin, type Limits } from '../entitlements/service';
+import { useSiteConfig } from '../admin/service';
 import {
   applyUserSettingsToDom,
   resolveBackgroundImageUrl,
+  userSettingsWithSiteDefaults,
 } from '../settings/services/theme';
 import { regionPrefsFromSettings, setRegionPrefs } from '../../shared/utilities/region';
 import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
+import { initActivityLogging } from '../activity/service';
 
 // Workspace shell state: navigation, live settings application, limits,
 // proactive anonymous login prompt (spec §2.1, §25).
@@ -47,13 +58,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [loginPrompt, setLoginPrompt] = useState({ show: false, reason: '' });
   const [promptDismissed, setPromptDismissed] = useState(false);
 
-  const settings =
+  const siteConfig = useSiteConfig();
+  const persistedSettings =
     useLiveQuery(async () => {
       const s = await db.settings.get('self');
       return s ? (({ key: _k, ...rest }) => rest)(s) : null;
     }, []) ?? null;
+  const settings = useMemo(
+    () => userSettingsWithSiteDefaults(persistedSettings, siteConfig),
+    [persistedSettings, siteConfig]
+  );
 
   const navigate = useCallback((v: View) => setView(v), []);
+
+  // Feed local mutations + sync failures into the activity history (spec §15).
+  useEffect(() => {
+    initActivityLogging();
+  }, []);
 
   // apply theme/settings to CSS variables (spec §8) and publish region
   // preferences so every date/time in the app formats consistently.

@@ -31,18 +31,21 @@ export function CollectionStylePanel() {
   const [selectedId, setSelectedId] = useState('');
 
   if (collections === undefined) {
-    return <p className="p-2 text-[13px] text-[var(--muted)]">Loading collections…</p>;
+    return (
+      <p className="p-2 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
+        Loading collections…
+      </p>
+    );
   }
   if (collections.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[13px] text-[var(--muted)]">
+      <p className="rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
         No collections yet — create one first, then style it here.
       </p>
     );
   }
 
-  const active =
-    collections.find((c) => c.id === selectedId) ?? collections[0];
+  const active = collections.find((c) => c.id === selectedId) ?? collections[0];
 
   return (
     <div className="mx-auto max-w-2xl p-2">
@@ -91,8 +94,7 @@ function StyleForm({ collection }: { collection: Collection }) {
   );
   const [busy, setBusy] = useState(false);
 
-  const initialWallpaper =
-    collection.background?.type === 'url' ? collection.background.url : '';
+  const initialWallpaper = collection.background?.type === 'url' ? collection.background.url : '';
   const dirty =
     color !== (collection.color ?? '') ||
     wallpaper !== initialWallpaper ||

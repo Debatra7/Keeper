@@ -9,7 +9,8 @@ import {
   saveTheme,
   addToCollection,
 } from '../../infrastructure/local-store/writes';
-import { queueMutation } from '../../infrastructure/sync-engine/engine';
+import { queueMutation, withoutMutationActivity } from '../../infrastructure/sync-engine/engine';
+import { logActivity } from '../activity/service';
 import { nowIso, uuid } from '../../shared/utilities/core';
 import type { CheckpointMeta } from '../../shared/types/domain';
 
@@ -30,6 +31,7 @@ export async function createCheckpoint(type: 'manual' | 'automatic' | 'pre_resto
     createdAt: nowIso(),
   };
   await db.checkpoints.put(meta);
+  if (type === 'manual') void logActivity('checkpoint_created', 'Manual checkpoint created');
   return meta;
 }
 
@@ -93,6 +95,11 @@ export async function fetchCheckpointSnapshot(id: string): Promise<Snapshot> {
 }
 
 export async function restoreCheckpoint(id: string): Promise<void> {
+  await withoutMutationActivity(() => restoreCheckpointInner(id));
+  void logActivity('checkpoint_restored', 'Workspace restored from checkpoint');
+}
+
+async function restoreCheckpointInner(id: string): Promise<void> {
   if (!supabase) throw new Error('requires account');
   // 1. recovery point before restore (spec §13)
   await createCheckpoint('pre_restore');

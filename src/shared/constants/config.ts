@@ -4,6 +4,7 @@
 export const APP_VERSION = '2.0.0';
 export const SYNC_CURSOR_KEY = 'syncCursor';
 export const DEVICE_ID_KEY = 'deviceId';
+export const DEVICE_INSTALL_ID_KEY = 'deviceInstallId';
 export const USER_ID_KEY = 'userId';
 export const SYNC_ENABLED_KEY = 'syncEnabled';
 export const AUTOMATED_SYNC_KEY = 'automatedSyncEnabled';

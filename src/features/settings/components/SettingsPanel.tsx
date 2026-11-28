@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Fragment } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeftRight,
   Activity,
+  BookOpen,
+  CalendarDays,
   ChevronDown,
+  Clock3,
   Cloud,
   Database,
   EyeOff,
@@ -12,7 +15,8 @@ import {
   Globe,
   History,
   Image as ImageIcon,
-  ListChecks,
+  LayoutDashboard,
+  List,
   Monitor,
   Palette,
   Settings,
@@ -40,14 +44,18 @@ import { CheckpointsPanel } from '../../checkpoints/components/CheckpointsPanel'
 import { TransferPanel } from '../../import-export/components/TransferPanel';
 import { ActivityPanel } from '../../activity/components/ActivityPanel';
 import { ThemesPanel } from '../../themes/components/ThemesPanel';
-import { ListsPanel } from '../../lists/components/ListsPanel';
 import { CollectionStylePanel } from '../../collections/components/CollectionStylePanel';
+import { WidgetSettingsPanel } from '../../widgets/components/WidgetSettingsPanel';
+import type { WidgetSettingsKind } from '../../widgets/services/widgetConfig';
 import { useSiteConfig } from '../../admin/service';
+import { logActivity } from '../../activity/service';
 import {
   applyUserSettingsToDom,
   resolveBackgroundImageUrl,
+  userSettingsWithSiteDefaults,
 } from '../services/theme';
 import { BackgroundImagePicker } from './BackgroundImagePicker';
+import { ManualPanel } from './ManualPanel';
 import {
   regionPrefsFromSettings,
   setRegionPrefs,
@@ -56,8 +64,11 @@ import {
 import { factoryReset, type ResetScope } from '../services/reset';
 import { useGsapEnter } from '../../../shared/hooks/useGsap';
 
-type Section = 'appearance' | 'collections' | 'profile' | 'data';
+export type SettingsSection =
+  'appearance' | 'collections' | 'profile' | 'data' | 'widgets' | 'help';
+type Section = SettingsSection;
 type DataTool = 'sync' | 'checkpoints' | 'transfer' | 'activity' | 'account';
+type WidgetSub = WidgetSettingsKind;
 
 const DATA_TOOLS: { key: DataTool; label: string; icon: LucideIcon }[] = [
   { key: 'sync', label: 'Sync diagnostics', icon: Cloud },
@@ -94,6 +105,24 @@ const TOOL_HEADINGS: Record<DataTool, { eyebrow: string; title: string; blurb: s
   },
 };
 
+const WIDGET_HEADINGS: Record<WidgetSub, { eyebrow: string; title: string; blurb: string }> = {
+  clock: {
+    eyebrow: 'WIDGETS / CLOCK',
+    title: 'Clock',
+    blurb: 'Time display, date details, accent, and text size.',
+  },
+  calendar: {
+    eyebrow: 'WIDGETS / CALENDAR',
+    title: 'Calendar',
+    blurb: 'Week layout, labels, today highlight, and text size.',
+  },
+  list: {
+    eyebrow: 'WIDGETS / LIST',
+    title: 'List',
+    blurb: 'Visible items, ordering, links, and widget controls.',
+  },
+};
+
 const SYSTEM_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
 const TIMEZONES =
   typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
@@ -109,9 +138,9 @@ const LOCALE_OPTIONS = [
   { value: 'pt-BR', label: 'Português (Brasil)' },
   { value: 'nl-NL', label: 'Nederlands' },
   { value: 'pl-PL', label: 'Polski' },
-  { value: 'ja-JP', label: '' },
+  { value: 'ja-JP', label: '日本語' },
   { value: 'ko-KR', label: '한국어' },
-  { value: 'zh-CN', label: '' },
+  { value: 'zh-CN', label: '中文（简体）' },
   { value: 'hi-IN', label: 'हिन्दी' },
   { value: 'ar-SA', label: 'العربية' },
 ];
@@ -134,7 +163,9 @@ const NAV: { key: Section; label: string; icon: LucideIcon }[] = [
   { key: 'profile', label: 'Profile', icon: User },
   { key: 'appearance', label: 'Appearance', icon: Palette },
   { key: 'collections', label: 'Collections', icon: Folder },
+  { key: 'widgets', label: 'Widgets', icon: LayoutDashboard },
   { key: 'data', label: 'Data', icon: Database },
+  { key: 'help', label: 'Guide', icon: BookOpen },
 ];
 
 const SUBS: Record<Section, { key: string; label: string; icon: LucideIcon }[]> = {
@@ -148,11 +179,14 @@ const SUBS: Record<Section, { key: string; label: string; icon: LucideIcon }[]> 
     { key: 'font', label: 'Font & size', icon: Type },
     { key: 'themes', label: 'Themes', icon: ThemesIcon },
   ],
-  collections: [
-    { key: 'style', label: 'Styling', icon: Palette },
-    { key: 'lists', label: 'Lists', icon: ListChecks },
+  collections: [{ key: 'style', label: 'Styling', icon: Palette }],
+  widgets: [
+    { key: 'clock', label: 'Clock', icon: Clock3 },
+    { key: 'calendar', label: 'Calendar', icon: CalendarDays },
+    { key: 'list', label: 'List', icon: List },
   ],
   data: [...DATA_TOOLS, { key: 'account', label: 'Account', icon: User }],
+  help: [],
 };
 
 const HEADINGS: Record<Section, { eyebrow: string; title: string; blurb: string }> = {
@@ -169,12 +203,22 @@ const HEADINGS: Record<Section, { eyebrow: string; title: string; blurb: string 
   collections: {
     eyebrow: 'ORGANIZE YOUR CONTENT',
     title: 'Collections',
-    blurb: 'Themes and lists that shape your workspace.',
+    blurb: 'Styling for your collections.',
+  },
+  widgets: {
+    eyebrow: 'PERSONALIZE YOUR DASHBOARD',
+    title: 'Widgets',
+    blurb: 'Customize the clock, calendar, and list on your dashboard.',
   },
   data: {
     eyebrow: 'BACKUP & STORAGE',
     title: 'Data',
     blurb: 'Sync, checkpoints, transfer, and account data.',
+  },
+  help: {
+    eyebrow: 'USER MANUAL',
+    title: 'Guide',
+    blurb: 'A plain-language tour of everything Keeper can do.',
   },
 };
 
@@ -182,10 +226,14 @@ export function SettingsPanel({
   onClose,
   onSignIn,
   initialSection = 'appearance',
+  onDirtyChange,
 }: {
   onClose: () => void;
   onSignIn: () => void;
   initialSection?: Section;
+  /** Reports whether appearance/profile edits are unsaved, so the host can
+   *  guard backdrop/Escape closes against silent data loss. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { signOut, email, mode } = useAuth();
   const toast = useToast();
@@ -198,28 +246,36 @@ export function SettingsPanel({
     profile: false,
     appearance: false,
     collections: false,
+    widgets: initialSection === 'widgets',
     data: initialSection === 'data',
+    help: false,
   });
   const [subs, setSubs] = useState<Record<Section, string | null>>({
     profile: null,
     appearance: null,
     collections: null,
+    widgets: null,
     data: null,
+    help: null,
   });
   const settings = useLiveQuery(async () => {
     const s = await db.settings.get('self');
     return s ? (({ key: _k, ...rest }) => rest)(s) : null;
   }, []);
+  const effectiveSettings = useMemo(
+    () => userSettingsWithSiteDefaults(settings ?? null, siteConfig),
+    [settings, siteConfig]
+  );
   const profile = useLiveQuery(() => db.profile.get('self'), []);
 
   const [accent, setAccent] = useState('');
-  const [bgMode, setBgMode] = useState<UserSettings['backgroundMode']>('solid');
+  const [bgMode, setBgMode] = useState<UserSettings['backgroundMode']>(null);
   const [c1, setC1] = useState('');
   const [c2, setC2] = useState('');
   const [bgImage, setBgImage] = useState<ImageRef>(null);
   const [wallpaperUrls, setWallpaperUrls] = useState<string[]>([]);
   const [font, setFont] = useState('');
-  const [uiSize, setUiSize] = useState<UserSettings['uiSize']>('medium');
+  const [uiSize, setUiSize] = useState<UserSettings['uiSize']>(null);
   const [locale, setLocale] = useState('');
   const [timezone, setTimezone] = useState('');
   const [timeFormat, setTimeFormat] = useState('');
@@ -228,28 +284,31 @@ export function SettingsPanel({
   const [hideEmail, setHideEmail] = useState(false);
   const [deletion, setDeletion] = useState<string | null>(null);
   const [resetting, setResetting] = useState<ResetScope | null>(null);
+  const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  const persistedRef = useRef<Partial<UserSettings> | null | undefined>(settings);
+  const persistedRef = useRef<Partial<UserSettings> | null | undefined>(effectiveSettings);
   useEffect(() => {
-    persistedRef.current = settings;
-  }, [settings]);
+    persistedRef.current = effectiveSettings;
+  }, [effectiveSettings]);
 
   useEffect(() => {
     if (settings === undefined) return;
     setHydrated(true);
-    if (!settings) return;
-    setAccent(settings.accentColor ?? '');
-    setBgMode(settings.backgroundMode ?? 'solid');
-    setC1(settings.backgroundColor1 ?? '');
-    setC2(settings.backgroundColor2 ?? '');
-    setBgImage(settings.backgroundImage ?? null);
-    setWallpaperUrls(settings.wallpaperUrls ?? []);
-    setFont(settings.fontFamily ?? '');
-    setUiSize(settings.uiSize ?? 'medium');
-    setLocale(settings.locale ?? '');
-    setTimezone(settings.timezone ?? '');
-    setTimeFormat(settings.timeFormat ?? '');
-    setDateStyle(settings.dateStyle ?? '');
+    // Form state holds the user's explicit overrides only — null/'' means
+    // "follow the admin site default", which is merged in via
+    // userSettingsWithSiteDefaults for display and preview.
+    setAccent(settings?.accentColor ?? '');
+    setBgMode(settings?.backgroundMode ?? null);
+    setC1(settings?.backgroundColor1 ?? '');
+    setC2(settings?.backgroundColor2 ?? '');
+    setBgImage(settings?.backgroundImage ?? null);
+    setWallpaperUrls(settings?.wallpaperUrls ?? []);
+    setFont(settings?.fontFamily ?? '');
+    setUiSize(settings?.uiSize ?? null);
+    setLocale(settings?.locale ?? '');
+    setTimezone(settings?.timezone ?? '');
+    setTimeFormat(settings?.timeFormat ?? '');
+    setDateStyle(settings?.dateStyle ?? '');
   }, [settings]);
   useEffect(() => {
     if (!profile) return;
@@ -262,23 +321,21 @@ export function SettingsPanel({
     if (!hydrated) return;
     let cancelled = false;
     void (async () => {
-      const bgUrl = await resolveBackgroundImageUrl({
-        backgroundMode: bgMode,
-        backgroundImage: bgImage,
-      });
-      if (cancelled) return;
-      applyUserSettingsToDom(
+      const effective = userSettingsWithSiteDefaults(
         {
           accentColor: accent || null,
-          backgroundMode: bgMode ?? 'solid',
+          backgroundMode: bgMode,
           backgroundColor1: c1 || null,
           backgroundColor2: c2 || null,
           backgroundImage: bgImage,
           fontFamily: font || null,
-          uiSize: uiSize ?? 'medium',
+          uiSize,
         },
-        bgUrl
+        siteConfig
       );
+      const bgUrl = await resolveBackgroundImageUrl(effective);
+      if (cancelled) return;
+      applyUserSettingsToDom(effective, bgUrl);
       setRegionPrefs(
         regionPrefsFromSettings({
           locale: locale || null,
@@ -293,7 +350,7 @@ export function SettingsPanel({
     };
   }, [
     hydrated,
-    settings,
+    siteConfig,
     accent,
     bgMode,
     c1,
@@ -331,37 +388,31 @@ export function SettingsPanel({
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    await saveSettings({
-      accentColor: accent || null,
-      backgroundMode: bgMode ?? 'solid',
-      backgroundColor1: c1 || null,
-      backgroundColor2: c2 || null,
-      backgroundImage: bgImage,
-      wallpaperUrls: wallpaperUrls.length ? wallpaperUrls : null,
-      fontFamily: font || null,
-      uiSize: uiSize ?? 'medium',
-      locale: locale || null,
-      timezone: timezone || null,
-      timeFormat: (timeFormat || null) as UserSettings['timeFormat'],
-      dateStyle: (dateStyle || null) as UserSettings['dateStyle'],
-    });
-    await saveProfile({ displayName: displayName || null, hideEmail });
-    persistedRef.current = {
-      ...(persistedRef.current ?? {}),
-      accentColor: accent || null,
-      backgroundMode: bgMode ?? 'solid',
-      backgroundColor1: c1 || null,
-      backgroundColor2: c2 || null,
-      backgroundImage: bgImage,
-      wallpaperUrls: wallpaperUrls.length ? wallpaperUrls : null,
-      fontFamily: font || null,
-      uiSize: uiSize ?? 'medium',
-      locale: locale || null,
-      timezone: timezone || null,
-      timeFormat: (timeFormat || null) as UserSettings['timeFormat'],
-      dateStyle: (dateStyle || null) as UserSettings['dateStyle'],
-    };
-    toast('success', 'Settings saved');
+    setSaving(true);
+    try {
+      // Persist explicit overrides only — null means "follow the admin site
+      // default", so admin changes keep propagating until the user pins a value.
+      const overrides = {
+        accentColor: accent || null,
+        backgroundMode: bgMode,
+        backgroundColor1: c1 || null,
+        backgroundColor2: c2 || null,
+        backgroundImage: bgImage,
+        wallpaperUrls: wallpaperUrls.length ? wallpaperUrls : null,
+        fontFamily: font || null,
+        uiSize,
+        locale: locale || null,
+        timezone: timezone || null,
+        timeFormat: (timeFormat || null) as UserSettings['timeFormat'],
+        dateStyle: (dateStyle || null) as UserSettings['dateStyle'],
+      };
+      await saveSettings(overrides);
+      await saveProfile({ displayName: displayName || null, hideEmail });
+      persistedRef.current = userSettingsWithSiteDefaults(overrides, siteConfig);
+      toast('success', 'Settings saved');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const requestDeletion = async () => {
@@ -388,36 +439,54 @@ export function SettingsPanel({
 
   const setSub = (sec: Section, key: string | null) => setSubs((prev) => ({ ...prev, [sec]: key }));
 
-  const subFor = (sec: Section) => subs[sec] ?? SUBS[sec][0]?.key ?? null;
+  // Data has no implicit sub — it lands on an overview of its tools so the
+  // panels' "back" action has somewhere to return to. Other sections default
+  // to their first sub-page.
+  const subFor = (sec: Section) =>
+    subs[sec] ?? (sec === 'data' ? null : (SUBS[sec][0]?.key ?? null));
   const activeSub = subFor(section);
   const subDef = activeSub ? SUBS[section].find((s) => s.key === activeSub) : undefined;
   const heading = activeSub
     ? section === 'data' && activeSub in TOOL_HEADINGS
       ? TOOL_HEADINGS[activeSub as DataTool]
-      : { eyebrow: HEADINGS[section].eyebrow, title: subDef?.label ?? '', blurb: '' }
+      : section === 'widgets' && activeSub in WIDGET_HEADINGS
+        ? WIDGET_HEADINGS[activeSub as WidgetSub]
+        : { eyebrow: HEADINGS[section].eyebrow, title: subDef?.label ?? '', blurb: '' }
     : HEADINGS[section];
   const themesActive = activeSub === 'themes';
   const editable = (section === 'appearance' || section === 'profile') && !themesActive;
-  const isPanelSection = section === 'data' || section === 'collections' || themesActive;
+  const isPanelSection =
+    section === 'data' ||
+    section === 'collections' ||
+    section === 'widgets' ||
+    section === 'help' ||
+    themesActive;
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   useGsapEnter(contentRef, [section, activeSub], { y: 8, duration: 0.22 });
 
+  const persisted = settings ?? null;
   const dirty =
-    accent !== (settings?.accentColor ?? '') ||
-    bgMode !== (settings?.backgroundMode ?? 'solid') ||
-    c1 !== (settings?.backgroundColor1 ?? '') ||
-    c2 !== (settings?.backgroundColor2 ?? '') ||
-    JSON.stringify(bgImage) !== JSON.stringify(settings?.backgroundImage ?? null) ||
-    JSON.stringify(wallpaperUrls) !== JSON.stringify(settings?.wallpaperUrls ?? []) ||
-    font !== (settings?.fontFamily ?? '') ||
-    uiSize !== (settings?.uiSize ?? 'medium') ||
-    locale !== (settings?.locale ?? '') ||
-    timezone !== (settings?.timezone ?? '') ||
-    timeFormat !== (settings?.timeFormat ?? '') ||
-    dateStyle !== (settings?.dateStyle ?? '') ||
+    accent !== (persisted?.accentColor ?? '') ||
+    bgMode !== (persisted?.backgroundMode ?? null) ||
+    c1 !== (persisted?.backgroundColor1 ?? '') ||
+    c2 !== (persisted?.backgroundColor2 ?? '') ||
+    JSON.stringify(bgImage) !== JSON.stringify(persisted?.backgroundImage ?? null) ||
+    JSON.stringify(wallpaperUrls) !== JSON.stringify(persisted?.wallpaperUrls ?? []) ||
+    font !== (persisted?.fontFamily ?? '') ||
+    uiSize !== (persisted?.uiSize ?? null) ||
+    locale !== (persisted?.locale ?? '') ||
+    timezone !== (persisted?.timezone ?? '') ||
+    timeFormat !== (persisted?.timeFormat ?? '') ||
+    dateStyle !== (persisted?.dateStyle ?? '') ||
     displayName !== (profile?.displayName ?? '') ||
     hideEmail !== (profile?.hideEmail ?? false);
+
+  // Let the host know when closing would silently discard edits.
+  useEffect(() => {
+    onDirtyChange?.(editable && dirty);
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange, editable, dirty]);
 
   const RESET_OPTIONS: {
     scope: ResetScope;
@@ -481,7 +550,7 @@ export function SettingsPanel({
         <div className="settings-section">
           <div className="settings-title">ACCOUNT</div>
           {deletion ? (
-            <div className="flex items-center justify-between rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-[12px]">
+            <div className="flex items-center justify-between rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-[calc(12px_*_var(--font-scale,_1))]">
               <span>Deletion scheduled for {fmt.date(deletion)}</span>
               <button type="button" className="btn" onClick={() => void cancelDeletion()}>
                 Cancel deletion
@@ -525,7 +594,36 @@ export function SettingsPanel({
     </div>
   );
 
+  const dataOverview = (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {SUBS.data.map(({ key, label, icon: Icon }) => {
+        const meta = key in TOOL_HEADINGS ? TOOL_HEADINGS[key as DataTool] : null;
+        return (
+          <button
+            key={key}
+            type="button"
+            className="flex flex-col items-start gap-2 rounded-xl border border-[var(--line)] bg-white/[0.03] p-4 text-left transition-colors hover:border-[var(--accent)]/50 hover:bg-white/[0.06]"
+            onClick={() => setSub('data', key)}
+          >
+            <span className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--line)] bg-white/[0.04] text-[var(--accent)]">
+              <Icon size={16} />
+            </span>
+            <span className="text-[calc(13px_*_var(--font-scale,_1))] font-semibold text-[var(--text)]">
+              {label}
+            </span>
+            {meta && (
+              <span className="text-[calc(12px_*_var(--font-scale,_1))] leading-snug text-[var(--muted)]">
+                {meta.blurb}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   const panelContent = (() => {
+    if (section === 'help') return <ManualPanel />;
     if (section === 'data') {
       switch (activeSub) {
         case 'sync':
@@ -539,13 +637,17 @@ export function SettingsPanel({
         case 'account':
           return accountSection;
         default:
-          return null;
+          return dataOverview;
+      }
+    }
+    if (section === 'widgets') {
+      if (activeSub === 'clock' || activeSub === 'calendar' || activeSub === 'list') {
+        return <WidgetSettingsPanel widgetType={activeSub} />;
       }
     }
     if (themesActive) return <ThemesPanel />;
     if (section === 'collections') {
       if (activeSub === 'style') return <CollectionStylePanel />;
-      if (activeSub === 'lists') return <ListsPanel />;
     }
     return null;
   })();
@@ -557,50 +659,78 @@ export function SettingsPanel({
         label="Accent color"
         value={accent}
         onChange={setAccent}
+        systemDefault
+        fallbackColor={effectiveSettings.accentColor ?? '#a8b5ff'}
         presets={siteConfig.accentPalette.length ? [...siteConfig.accentPalette] : undefined}
       />
+      {!accent && (
+        <small className="settings-help">
+          Default follows the site accent set by your admin — pick a color to keep your own.
+        </small>
+      )}
     </div>
   );
+  // 'upload' is a legacy/synced mode that renders like 'image' — surface it
+  // as the Image option so the picker stays reachable. A null bgMode means
+  // "follow the admin default" and hides the sub-controls entirely.
+  const bgModeView = bgMode === 'upload' ? 'image' : bgMode;
   const appearanceBackground = (
     <div className="settings-section">
       <div className="settings-title">BACKGROUND</div>
       <div className="settings-choice">
-        {(['solid', 'gradient', 'image'] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            className={bgMode === m ? 'chosen' : ''}
-            onClick={() => setBgMode(m)}
-          >
-            {m === 'solid' ? 'Solid' : m === 'gradient' ? 'Blend' : 'Image'}
-          </button>
-        ))}
+        {(
+          [
+            { v: null, label: 'Default' },
+            { v: 'solid', label: 'Solid' },
+            { v: 'gradient', label: 'Blend' },
+            { v: 'image', label: 'Image' },
+          ] as const
+        ).map(({ v, label }) => {
+          const chosen = v === null ? bgMode == null : bgModeView === v;
+          return (
+            <button
+              key={label}
+              type="button"
+              className={chosen ? 'chosen' : ''}
+              aria-pressed={chosen}
+              onClick={() => setBgMode(v)}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
-      {bgMode !== 'image' && (
+      {bgMode != null && bgModeView !== 'image' && (
         <div className="background-colors">
           <div>
             <span>Color 1</span>
-            <input
-              type="color"
-              className="field"
-              value={c1 || '#0b0d10'}
-              onChange={(e) => setC1(e.target.value)}
+            <ColorPicker
+              label="Background color 1"
+              value={c1}
+              onChange={setC1}
+              systemDefault
+              fallbackColor={siteConfig.defaultColor1 || '#0b0d10'}
+              presets={siteConfig.accentPalette.length ? [...siteConfig.accentPalette] : undefined}
             />
           </div>
-          {bgMode === 'gradient' && (
+          {bgModeView === 'gradient' && (
             <div>
               <span>Color 2</span>
-              <input
-                type="color"
-                className="field"
-                value={c2 || '#1c1f26'}
-                onChange={(e) => setC2(e.target.value)}
+              <ColorPicker
+                label="Background color 2"
+                value={c2}
+                onChange={setC2}
+                systemDefault
+                fallbackColor={siteConfig.defaultColor2 || '#1c1f26'}
+                presets={
+                  siteConfig.accentPalette.length ? [...siteConfig.accentPalette] : undefined
+                }
               />
             </div>
           )}
         </div>
       )}
-      {bgMode === 'image' && (
+      {bgMode != null && bgModeView === 'image' && (
         <BackgroundImagePicker
           urls={wallpaperUrls}
           image={bgImage}
@@ -608,6 +738,16 @@ export function SettingsPanel({
           onUrlsChange={setWallpaperUrls}
           onSelect={setBgImage}
         />
+      )}
+      {bgMode == null && (
+        <small className="settings-help">
+          Default follows the site background set by your admin — pick a mode to customize it.
+        </small>
+      )}
+      {bgMode != null && bgModeView === 'image' && !bgImage && siteConfig.defaultImage && (
+        <small className="settings-help">
+          Using the site default image — pick or upload one to use your own.
+        </small>
       )}
       <small className="settings-help">
         Pick a solid color, a two-tone gradient, or an image background.
@@ -634,13 +774,17 @@ export function SettingsPanel({
         <label className="collection-setting-label">
           Font size
           <Select
-            value={uiSize ?? 'medium'}
-            onChange={(v) => setUiSize(v as UserSettings['uiSize'])}
+            value={uiSize ?? 'default'}
+            onChange={(v) =>
+              setUiSize(v === 'default' ? null : (v as NonNullable<UserSettings['uiSize']>))
+            }
             aria-label="Font size"
             options={[
+              { value: 'default', label: 'Default' },
               { value: 'small', label: 'Small' },
               { value: 'medium', label: 'Medium' },
               { value: 'large', label: 'Large' },
+              { value: 'xlarge', label: 'Extra large' },
             ]}
           />
         </label>
@@ -687,7 +831,10 @@ export function SettingsPanel({
               <button
                 type="button"
                 className="primary-button profile-auth-button"
-                onClick={() => void signOut()}
+                onClick={() => {
+                  void logActivity('account_sign_out', 'Signed out');
+                  void signOut();
+                }}
               >
                 Sign out
               </button>
@@ -799,11 +946,11 @@ export function SettingsPanel({
   const saveActions =
     editable && dirty ? (
       <div className="settings-actions">
-        <button type="button" className="cancel-button" onClick={onClose}>
+        <button type="button" className="cancel-button" disabled={saving} onClick={onClose}>
           Cancel
         </button>
-        <button type="submit" className="primary-button">
-          Save settings
+        <button type="submit" className="primary-button" disabled={saving}>
+          {saving ? 'Saving…' : 'Save settings'}
         </button>
       </div>
     ) : null;
@@ -865,6 +1012,14 @@ export function SettingsPanel({
           <div className="modal-eyebrow">{heading.eyebrow}</div>
           <h2>{heading.title}</h2>
           <p>{heading.blurb}</p>
+          {editable && dirty && (
+            <p className="mt-3">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[calc(10px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide text-amber-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+                Unsaved changes
+              </span>
+            </p>
+          )}
         </header>
 
         {isPanelSection ? (

@@ -92,7 +92,7 @@ export function CollectionForm({
           />
         </div>
         {isAnonymous && (
-          <p className="text-[11px] text-[var(--muted)]">
+          <p className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
             Anonymous mode: collections are stored only on this device (limit applies).
           </p>
         )}

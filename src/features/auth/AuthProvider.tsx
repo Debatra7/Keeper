@@ -209,7 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     bootstrappedFor.current = null;
     // local cache is retained; user returns to anonymous mode (spec §12.1)
     await kvDelete('authUserId');

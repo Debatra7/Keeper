@@ -200,7 +200,7 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
 
   if (mode !== 'authenticated') {
     return (
-      <div className="mx-auto max-w-xl p-6 text-[13px] text-[var(--muted)]">
+      <div className="mx-auto max-w-xl p-6 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
         Checkpoints require an account — they are stored in the cloud.
       </div>
     );
@@ -216,16 +216,16 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
         >
           <Camera size={14} /> Create checkpoint now
         </button>
-        <span className="text-[12px] text-[var(--muted)]">
+        <span className="text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
           {items.length}/{CHECKPOINT_LIMIT}
         </span>
         {!allowed && (
-          <span className="text-[12px] text-[var(--muted)]">
+          <span className="text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
             Checkpoints are disabled for your plan.
           </span>
         )}
         {allowed && items.length >= CHECKPOINT_LIMIT && (
-          <span className="text-[12px] text-[var(--muted)]">
+          <span className="text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
             Limit reached — delete one to create another.
           </span>
         )}
@@ -295,20 +295,20 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
                 )}
               </div>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[var(--muted)]">
+                <span className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
                   {schedule.nextRunAt
                     ? `Next run ${fmt.dateTime(schedule.nextRunAt)}`
                     : 'Save to schedule the first run.'}
                 </span>
                 <button
-                  className="btn !min-h-8 !px-3 !text-[12px]"
+                  className="btn !min-h-8 !px-3 !text-[calc(12px_*_var(--font-scale,_1))]"
                   disabled={scheduleBusy}
                   onClick={() => void saveSchedule()}
                 >
                   Save schedule
                 </button>
               </div>
-              <p className="mt-2 text-[11px] text-[var(--muted)]">
+              <p className="mt-2 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
                 Runs while the app is open. When the {CHECKPOINT_LIMIT}-checkpoint limit is full,
                 the oldest checkpoint is removed automatically.
               </p>
@@ -326,32 +326,34 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
           >
             <History size={16} className="shrink-0 text-[var(--accent)]" />
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-medium capitalize">
+              <div className="text-[calc(13px_*_var(--font-scale,_1))] font-medium capitalize">
                 {c.type.replace('_', ' ')} checkpoint
                 {c.type === 'pre_restore' && (
-                  <span className="ml-2 text-[10px] text-[var(--muted)]">(recovery point)</span>
+                  <span className="ml-2 text-[calc(10px_*_var(--font-scale,_1))] text-[var(--muted)]">
+                    (recovery point)
+                  </span>
                 )}
               </div>
-              <div className="text-[11px] text-[var(--muted)]">
+              <div className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
                 {fmt.dateTime(c.createdAt)} · {timeAgo(c.createdAt)} · v{c.version}
               </div>
             </div>
             <button
-              className="btn !min-h-8 !px-2.5 !text-[12px]"
+              className="btn !min-h-8 !px-2.5 !text-[calc(12px_*_var(--font-scale,_1))]"
               disabled={previewBusy === c.id}
               onClick={() => void openPreview(c)}
             >
               <Eye size={13} /> Preview
             </button>
             <button
-              className="btn !min-h-8 !px-2.5 !text-[12px]"
+              className="btn !min-h-8 !px-2.5 !text-[calc(12px_*_var(--font-scale,_1))]"
               disabled={busy}
               onClick={() => void restore(c)}
             >
               <RotateCcw size={13} /> Restore
             </button>
             <button
-              className="btn danger !min-h-8 !px-2.5 !text-[12px]"
+              className="btn danger !min-h-8 !px-2.5 !text-[calc(12px_*_var(--font-scale,_1))]"
               disabled={busy}
               onClick={() => void remove(c)}
               aria-label="Delete checkpoint"
@@ -361,12 +363,12 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
           </div>
         ))}
         {items.length === 0 && (
-          <p className="rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[13px] text-[var(--muted)]">
+          <p className="rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
             No checkpoints yet.
           </p>
         )}
       </div>
-      <p className="mt-4 text-[11px] text-[var(--muted)]">
+      <p className="mt-4 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
         Checkpoints are immutable snapshots. Restore replays the snapshot through sync and keeps a
         pre-restore recovery point — nothing is silently destroyed.
       </p>
@@ -414,9 +416,13 @@ function PreviewSection({
 
 function PreviewRow({ primary, secondary }: { primary: string; secondary?: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 rounded-lg px-2.5 py-1.5 text-[12px] hover:bg-white/5">
+    <div className="flex items-baseline justify-between gap-3 rounded-lg px-2.5 py-1.5 text-[calc(12px_*_var(--font-scale,_1))] hover:bg-white/5">
       <span className="min-w-0 truncate font-medium">{primary}</span>
-      {secondary && <span className="shrink-0 text-[11px] text-[var(--muted)]">{secondary}</span>}
+      {secondary && (
+        <span className="shrink-0 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
+          {secondary}
+        </span>
+      )}
     </div>
   );
 }
@@ -434,7 +440,11 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
     collections.length + bookmarks.length + widgets.length + lists.length + themes.length === 0;
 
   if (empty) {
-    return <p className="text-[13px] text-[var(--muted)]">This checkpoint contains no data.</p>;
+    return (
+      <p className="text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
+        This checkpoint contains no data.
+      </p>
+    );
   }
 
   return (
@@ -444,7 +454,7 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
           <PreviewRow key={c.id} primary={String(c.name ?? 'Untitled')} />
         ))}
         {collections.length > PREVIEW_LIMIT && (
-          <p className="px-2.5 text-[11px] text-[var(--muted)]">
+          <p className="px-2.5 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
             +{collections.length - PREVIEW_LIMIT} more
           </p>
         )}
@@ -459,7 +469,7 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
           />
         ))}
         {bookmarks.length > PREVIEW_LIMIT && (
-          <p className="px-2.5 text-[11px] text-[var(--muted)]">
+          <p className="px-2.5 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
             +{bookmarks.length - PREVIEW_LIMIT} more
           </p>
         )}
@@ -472,7 +482,7 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
           <PreviewRow key={w.id} primary={String(w.widget_type ?? w.widgetType ?? 'widget')} />
         ))}
         {widgets.length > PREVIEW_LIMIT && (
-          <p className="px-2.5 text-[11px] text-[var(--muted)]">
+          <p className="px-2.5 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
             +{widgets.length - PREVIEW_LIMIT} more
           </p>
         )}
@@ -483,7 +493,7 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
           <PreviewRow key={l.id} primary={String(l.name ?? 'Untitled list')} />
         ))}
         {lists.length > PREVIEW_LIMIT && (
-          <p className="px-2.5 text-[11px] text-[var(--muted)]">
+          <p className="px-2.5 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
             +{lists.length - PREVIEW_LIMIT} more
           </p>
         )}
@@ -496,7 +506,7 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
           <PreviewRow key={t.id} primary={String(t.name ?? 'Untitled theme')} />
         ))}
         {themes.length > PREVIEW_LIMIT && (
-          <p className="px-2.5 text-[11px] text-[var(--muted)]">
+          <p className="px-2.5 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
             +{themes.length - PREVIEW_LIMIT} more
           </p>
         )}

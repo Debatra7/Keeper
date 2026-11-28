@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import {
   BringToFront,
   CalendarDays,
@@ -14,6 +14,7 @@ import {
   Image,
   Keyboard,
   Link2,
+  List,
   Lock,
   MousePointerClick,
   Pencil,
@@ -45,11 +46,8 @@ import { CollectionGrid, SiteDragPreview } from '../features/collections/compone
 import { Topbar } from '../shared/components/Topbar';
 import type { Collection, Site } from '../shared/components/types';
 import { GlobalSearch } from '../shared/components/GlobalSearch';
-import { SettingsPanel } from '../features/settings/components/SettingsPanel';
-import {
-  useKeyboardShortcuts,
-  type ShortcutAction,
-} from '../shared/hooks/useKeyboardShortcuts';
+import { SettingsPanel, type SettingsSection } from '../features/settings/components/SettingsPanel';
+import { useKeyboardShortcuts, type ShortcutAction } from '../shared/hooks/useKeyboardShortcuts';
 import { useFocusTrap } from '../shared/hooks/useFocusTrap';
 import { useGsapEnter, useGsapOverlay } from '../shared/hooks/useGsap';
 import { KeyboardHelp } from '../shared/components/KeyboardHelp';
@@ -83,6 +81,7 @@ import {
   removeFromCollection,
   reorderCollections,
   reorderCollectionBookmarks,
+  appendWidgetListItem,
 } from '../infrastructure/local-store/writes';
 import { useSyncEngine } from '../infrastructure/sync-engine/hook';
 import {
@@ -94,7 +93,7 @@ import { AUTOMATED_SYNC_KEY, DEVICE_ID_KEY, SYNC_ENABLED_KEY } from '../shared/c
 import { CollectionModal } from '../features/collections/components/CollectionModal';
 import { SiteModal } from '../features/collections/components/SiteModal';
 import type { WidgetRect } from '../features/widgets/components/DashboardWidgets';
-import { kvGet } from '../infrastructure/local-store/db';
+import { kvGet, kvSet } from '../infrastructure/local-store/db';
 import { ensureHttpUrl, isHttpUrl, systemAccentColor } from '../shared/utilities/core';
 
 const menuItem = (
@@ -104,6 +103,30 @@ const menuItem = (
   options?: Partial<Extract<ContextMenuEntry, { type: 'item' }>>
 ): ContextMenuEntry => ({ type: 'item', id, label, onSelect, ...options });
 const menuDivider: ContextMenuEntry = { type: 'divider' };
+
+// The home search bar is a permanent dashboard widget. Its rect persists in
+// the local kv store — it isn't a synced widget row (the server widget_type
+// check doesn't include 'search' and it must not count toward widget limits).
+const SEARCH_WIDGET_ID = '__search__';
+const SEARCH_WIDGET_KEY = 'searchWidgetRect';
+
+function defaultSearchRect(): WidgetRect {
+  const w = Math.min(580, window.innerWidth * 0.87);
+  return {
+    x: Math.max(8, Math.round((window.innerWidth - w) / 2)),
+    y: 230,
+    w: Math.round(w),
+    h: 58,
+  };
+}
+
+function defaultWidgetSize(type: 'clock' | 'calendar' | 'list') {
+  return type === 'clock'
+    ? { width: 170, height: 100 }
+    : type === 'calendar'
+      ? { width: 228, height: 280 }
+      : { width: 220, height: 190 };
+}
 
 // Re-measures dnd-kit droppable rects after the collection strip slides to a
 // new page, so drop targets on the freshly revealed page are accurate.
@@ -146,9 +169,8 @@ function App() {
   const [newCollectionColor, setNewCollectionColor] = useState('');
   const [editingCollection, setEditingCollection] = useState<Collection | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<
-    'appearance' | 'collections' | 'profile' | 'data'
-  >('appearance');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance');
+  const [settingsDirty, setSettingsDirty] = useState(false);
 
   // Dialog refs for focus trapping
   const modalDialogRef = useRef<HTMLDivElement>(null);
@@ -165,13 +187,14 @@ function App() {
     if (mode === 'authenticated') setAuthModalOpen(false);
   }, [mode]);
   const viewRef = useRef<HTMLElement | null>(null);
+  const widgetPickerRef = useRef<HTMLDivElement | null>(null);
   useGsapEnter(viewRef, [active], { y: 10, duration: 0.3 });
 
   // Widget state
   const [widgets, setWidgets] = useState<DashboardWidget[]>([]);
   const [widgetPickerOpen, setWidgetPickerOpen] = useState(false);
-  const [searchPosition, setSearchPosition] = useState({ x: 0, y: 0 });
-  const [searchDragging, setSearchDragging] = useState(false);
+  // When set, the 'site' modal saves into this list widget instead of a collection.
+  const [siteModalWidgetId, setSiteModalWidgetId] = useState<string | null>(null);
   const [draggedSite, setDraggedSite] = useState<Site | null>(null);
   const [draggedCollection, setDraggedCollection] = useState<Collection | null>(null);
   const [dragGhostSize, setDragGhostSize] = useState<{ width: number; height: number } | null>(
@@ -215,6 +238,26 @@ function App() {
       : undefined,
   };
 
+  const confirm = useConfirm();
+
+  // Closing settings with unsaved edits asks first — backdrop, X, Escape and
+  // the settings shortcut all funnel through here. The panel's own Cancel
+  // button discards explicitly and closes directly.
+  const requestCloseModal = useCallback(async () => {
+    if (modal === 'settings' && settingsDirty) {
+      const ok = await confirm({
+        title: 'Discard unsaved changes?',
+        message: 'Your appearance and profile edits have not been saved.',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep editing',
+        tone: 'warning',
+      });
+      if (!ok) return;
+    }
+    setModal(null);
+    setSettingsDirty(false);
+  }, [modal, settingsDirty, confirm]);
+
   // Keyboard shortcuts
   const hasActiveCollection = active !== null;
   // Let the shortcut that owns the open dialog fire even while a field inside
@@ -241,7 +284,7 @@ function App() {
             else if (hasActiveCollection) openSiteModal();
             break;
           case 'settings':
-            if (modal === 'settings') setModal(null);
+            if (modal === 'settings') void requestCloseModal();
             else {
               setSettingsSection('appearance');
               setModal('settings');
@@ -252,7 +295,7 @@ function App() {
             break;
         }
       },
-      [hasActiveCollection, modal]
+      [hasActiveCollection, modal, requestCloseModal]
     ),
   });
 
@@ -311,7 +354,7 @@ function App() {
         .filter((w) => !w.deletedAt)
         .map((w) => ({
           id: w.id,
-          type: w.widgetType as 'clock' | 'calendar',
+          type: w.widgetType as DashboardWidget['type'],
           x: w.x,
           y: w.y,
           w: w.width,
@@ -323,8 +366,26 @@ function App() {
     );
   }, [widgetsData]);
 
+  // Permanent search widget: merged into the dashboard entries so it drags,
+  // snaps, and clamps like every other widget. Position persists via kv.
+  const savedSearchRect = useLiveQuery(() => kvGet<WidgetRect>(SEARCH_WIDGET_KEY), []);
+  const dashboardEntries = useMemo<DashboardWidget[]>(() => {
+    const rect = savedSearchRect ?? defaultSearchRect();
+    return [
+      ...widgets,
+      {
+        id: SEARCH_WIDGET_ID,
+        type: 'search',
+        x: rect.x,
+        y: rect.y,
+        w: rect.w,
+        h: rect.h,
+        config: {},
+      },
+    ];
+  }, [widgets, savedSearchRect]);
+
   const toast = useToast();
-  const confirm = useConfirm();
   const { open: openContextMenu } = useContextMenu();
 
   // Toast notification
@@ -340,14 +401,36 @@ function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (authModalOpen) setAuthModalOpen(false);
-      else if (modal) setModal(null);
+      else if (modal) void requestCloseModal();
       else if (helpOpen) setHelpOpen(false);
       else if (widgetPickerOpen) setWidgetPickerOpen(false);
       else if (queryOpen) setQueryOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [modal, authModalOpen, helpOpen, widgetPickerOpen, queryOpen]);
+  }, [modal, authModalOpen, helpOpen, widgetPickerOpen, queryOpen, requestCloseModal]);
+
+  // Clear the list-widget target whenever the site modal closes
+  useEffect(() => {
+    if (modal !== 'site') setSiteModalWidgetId(null);
+  }, [modal]);
+
+  // The dirty flag only applies while settings is open.
+  useEffect(() => {
+    if (modal !== 'settings') setSettingsDirty(false);
+  }, [modal]);
+
+  // Dismiss the add-widget picker on outside pointer-down
+  useEffect(() => {
+    if (!widgetPickerOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (widgetPickerRef.current && !widgetPickerRef.current.contains(e.target as Node)) {
+        setWidgetPickerOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [widgetPickerOpen]);
 
   // Collection pagination — the "New" tab counts as a slot and lives at the
   // end of the strip, so it slides to the next page when a page is full.
@@ -368,24 +451,20 @@ function App() {
   const current = collections.find((c) => c.id === active);
   const allSites = collections.flatMap((c) => c.sites.map((s) => ({ ...s, collection: c.name })));
 
-  // Search drag handling
-  const startSearchDrag = (_e: ReactPointerEvent<HTMLDivElement>) => {
-    setSearchDragging(true);
-  };
-  const moveSearch = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (searchDragging) {
-      setSearchPosition((prev) => ({ x: prev.x + e.movementX, y: prev.y + e.movementY }));
-    }
-  };
-  const endSearchDrag = () => {
-    setSearchDragging(false);
-  };
-
   // Handlers
   const openSiteModal = (site?: Site) => {
     setEditing(site ?? null);
     setNewName(site?.name ?? '');
     setNewUrl(site?.url ?? '');
+    setSiteModalWidgetId(null);
+    setModal('site');
+  };
+
+  const openWidgetSiteModal = (widgetId: string) => {
+    setEditing(null);
+    setNewName('');
+    setNewUrl('');
+    setSiteModalWidgetId(widgetId);
     setModal('site');
   };
 
@@ -402,7 +481,13 @@ function App() {
       notify('Enter a name and a valid website address', 'warning');
       return;
     }
-    if (editing) {
+    if (siteModalWidgetId) {
+      await appendWidgetListItem(siteModalWidgetId, {
+        name: newName.trim(),
+        url,
+      });
+      notify('Site added to list');
+    } else if (editing) {
       await saveBookmark({ name: newName.trim(), url }, editing.id);
       notify('Shortcut updated');
     } else if (current) {
@@ -463,7 +548,7 @@ function App() {
     notify('Shortcut moved');
   };
 
-  const addWidget = async (type: 'clock' | 'calendar') => {
+  const addWidget = async (type: 'clock' | 'calendar' | 'list') => {
     if (widgets.some((w) => w.type === type)) {
       setWidgetPickerOpen(false);
       return;
@@ -472,8 +557,7 @@ function App() {
       widgetType: type,
       x: 100,
       y: 100,
-      width: type === 'clock' ? 170 : 228,
-      height: type === 'clock' ? 100 : 280,
+      ...defaultWidgetSize(type),
     });
     setWidgetPickerOpen(false);
   };
@@ -483,11 +567,29 @@ function App() {
   };
 
   const removeWidget = async (id: string) => {
+    const widget = widgets.find((w) => w.id === id);
+    if (widget?.type === 'list') {
+      const ok = await confirm({
+        title: 'Delete list?',
+        message: 'This will permanently delete the list and all the websites saved in it.',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
     await deleteWidget(id);
   };
 
   const toggleWidgetLock = async (id: string, locked: boolean) => {
     await saveWidget({ isLocked: locked }, id);
+  };
+
+  const updateDashboardWidget = async (id: string, rect: WidgetRect) => {
+    if (id === SEARCH_WIDGET_ID) {
+      await kvSet(SEARCH_WIDGET_KEY, rect);
+      return;
+    }
+    await updateWidget(id, rect);
   };
 
   const dismissOnboarding = () => {
@@ -497,6 +599,12 @@ function App() {
       // ignore
     }
     setOnboardingOpen(false);
+  };
+
+  const openUserGuide = () => {
+    dismissOnboarding();
+    setSettingsSection('help');
+    setModal('settings');
   };
 
   // Drag start: show the site-card drag preview
@@ -730,8 +838,11 @@ function App() {
               {
                 x: 40,
                 y: 40,
-                width: widget.type === 'clock' ? 170 : 228,
-                height: widget.type === 'clock' ? 100 : 280,
+                ...defaultWidgetSize(
+                  widget.type === 'clock' || widget.type === 'calendar' || widget.type === 'list'
+                    ? widget.type
+                    : 'calendar'
+                ),
               },
               widget.id
             );
@@ -1418,30 +1529,29 @@ function App() {
             className="home dashboard-home relative grid min-h-[570px] flex-1 place-items-center px-6 pt-[70px] pb-[100px] max-[760px]:min-h-[calc(100vh-111px)] max-[760px]:pt-[50px]"
           >
             <DashboardWidgets
-              widgets={widgets}
-              onUpdate={updateWidget}
+              widgets={dashboardEntries}
+              searchContent={
+                <GlobalSearch
+                  variant="home"
+                  value={search}
+                  setValue={setSearch}
+                  sites={allSites}
+                  open={queryOpen}
+                  setOpen={setQueryOpen}
+                  focusRequest={searchFocusRequest}
+                />
+              }
+              onAddListSite={openWidgetSiteModal}
+              onUpdate={updateDashboardWidget}
               onRemove={removeWidget}
               onToggleLock={toggleWidgetLock}
             />
-
-            <div className="hero-copy">
-              <GlobalSearch
-                variant="home"
-                value={search}
-                setValue={setSearch}
-                sites={allSites}
-                open={queryOpen}
-                setOpen={setQueryOpen}
-                focusRequest={searchFocusRequest}
-                position={searchPosition}
-                dragging={searchDragging}
-                onPointerDown={startSearchDrag}
-                onPointerMove={moveSearch}
-                onPointerUp={endSearchDrag}
-              />
-            </div>
             <div className="dashboard-footer-controls">
-              <div className="dashboard-add-controls" onClick={(event) => event.stopPropagation()}>
+              <div
+                ref={widgetPickerRef}
+                className="dashboard-add-controls"
+                onClick={(event) => event.stopPropagation()}
+              >
                 <button
                   className="settings-fab dashboard-add-fab"
                   aria-label="Add widget"
@@ -1464,12 +1574,18 @@ function App() {
                         <CalendarDays size={16} /> Calendar
                       </button>
                     )}
-                    {widgets.some((w) => w.type === 'clock') &&
-                      widgets.some((w) => w.type === 'calendar') && (
-                        <div className="px-2.5 py-2 text-[11px] text-[var(--muted)]">
-                          All widgets added
-                        </div>
-                      )}
+                    {!widgets.some((w) => w.type === 'list') && (
+                      <button onClick={() => void addWidget('list')}>
+                        <List size={16} /> List
+                      </button>
+                    )}
+                    {['clock', 'calendar', 'list'].every((t) =>
+                      widgets.some((w) => w.type === t)
+                    ) && (
+                      <div className="px-2.5 py-2 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
+                        All widgets added
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1546,7 +1662,7 @@ function App() {
           <div
             ref={modalAnimRef}
             className="overlay"
-            onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}
+            onMouseDown={(e) => e.target === e.currentTarget && void requestCloseModal()}
           >
             <div
               ref={modalDialogRef}
@@ -1562,7 +1678,11 @@ function App() {
                     : 'Settings'
               }
             >
-              <button className="modal-close" onClick={() => setModal(null)} aria-label="Close">
+              <button
+                className="modal-close"
+                onClick={() => void requestCloseModal()}
+                aria-label="Close"
+              >
                 <X size={17} />
               </button>
               {modal === 'collection' && (
@@ -1580,8 +1700,8 @@ function App() {
               )}
               {modal === 'site' && (
                 <SiteModal
-                  isEditing={!!editing}
-                  collectionName={current?.name}
+                  isEditing={!!editing && !siteModalWidgetId}
+                  collectionName={siteModalWidgetId ? 'LIST' : current?.name}
                   siteName={newName}
                   siteUrl={newUrl}
                   onNameChange={setNewName}
@@ -1595,13 +1715,16 @@ function App() {
                   onClose={() => setModal(null)}
                   onSignIn={() => setAuthModalOpen(true)}
                   initialSection={settingsSection}
+                  onDirtyChange={setSettingsDirty}
                 />
               )}
             </div>
           </div>
         )}
 
-        {onboardingOpen && <OnboardingModal onDismiss={dismissOnboarding} />}
+        {onboardingOpen && (
+          <OnboardingModal onDismiss={dismissOnboarding} onOpenGuide={openUserGuide} />
+        )}
         {authModalOpen && (
           <div
             ref={authAnimRef}
@@ -1690,6 +1813,25 @@ function isResetRoute() {
 export default function AppRoot() {
   const [adminOpen, setAdminOpen] = useState(isAdminRoute);
   const [resetOpen, setResetOpen] = useState(isResetRoute);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !event.repeat &&
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        event.altKey &&
+        event.key.toLowerCase() === 'a'
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setAdminOpen(true);
+        if (!isAdminRoute()) window.history.pushState({}, '', '/?view=admin');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
 
   useEffect(() => {
     const onNav = () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Dispatch, PointerEvent as ReactPointerEvent, SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { ArrowUpRight, Command, Search } from 'lucide-react';
 import type { Site } from './types';
 import { ensureHttpUrl } from '../utilities/core';
@@ -14,11 +14,6 @@ type Props = {
   setOpen: Dispatch<SetStateAction<boolean>>;
   focusRequest: number;
   variant: 'home' | 'palette';
-  position?: { x: number; y: number };
-  dragging?: boolean;
-  onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onPointerMove?: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onPointerUp?: (event: ReactPointerEvent<HTMLDivElement>) => void;
 };
 
 const faviconFor = (url: string) => {
@@ -38,11 +33,6 @@ export function GlobalSearch({
   setOpen,
   focusRequest,
   variant,
-  position,
-  dragging,
-  onPointerDown,
-  onPointerMove,
-  onPointerUp,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const query = value.trim();
@@ -80,17 +70,8 @@ export function GlobalSearch({
   };
   const searchBox = (
     <div
-      className={`search-wrap ${variant === 'home' ? `search-draggable ${dragging ? 'is-dragging' : ''}` : 'w-[min(580px,100%)] flex-none'}`}
+      className={`search-wrap ${variant === 'home' ? 'search-draggable' : 'w-[min(580px,100%)] flex-none'}`}
       data-context-menu="search"
-      style={
-        variant === 'home' && position
-          ? { transform: `translate3d(${position.x}px, ${position.y}px, 0)` }
-          : undefined
-      }
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
     >
       <Search size={19} className="search-icon" />
       <input

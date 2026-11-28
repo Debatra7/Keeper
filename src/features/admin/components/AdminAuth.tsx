@@ -28,7 +28,7 @@ export function AdminAuth({ onSuccess, onExit }: { onSuccess: () => void; onExit
           <LockKeyhole size={22} />
         </div>
         <h1 className="text-center text-xl font-bold">Developer Dashboard</h1>
-        <p className="mt-1 text-center text-[12.5px] text-[var(--muted)]">
+        <p className="mt-1 text-center text-[calc(12.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
           Enter the admin key to manage site-wide defaults.
         </p>
         <label className="label-text mt-5">ADMIN KEY</label>
@@ -42,7 +42,7 @@ export function AdminAuth({ onSuccess, onExit }: { onSuccess: () => void; onExit
           onChange={(e) => setKeyInput(e.target.value)}
         />
         {error && (
-          <p className="mt-2 flex items-center gap-1.5 text-[12px] text-[var(--danger)]">
+          <p className="mt-2 flex items-center gap-1.5 text-[calc(12px_*_var(--font-scale,_1))] text-[var(--danger)]">
             <ShieldAlert size={13} /> {error}
           </p>
         )}

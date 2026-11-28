@@ -284,6 +284,84 @@ export async function verifyAdminKey(key: string): Promise<AdminAuthResult> {
   }
 }
 
+// ---- admin analytics (aggregates via admin-analytics edge function) ----
+
+export interface AdminAnalytics {
+  windowDays: number;
+  truncated: boolean;
+  totals: {
+    events: number;
+    uniqueActors: number;
+    registeredUsers: number;
+    signups30d: number;
+    lastEventAt: string | null;
+  };
+  eventsByName: [string, number][];
+  dailyActive: { date: string; active: number }[];
+  platforms: [string, number][];
+  appVersions: [string, number][];
+}
+
+export async function fetchAdminAnalytics(): Promise<AdminAnalytics | null> {
+  const base = functionsBase();
+  const adminToken = getAdminToken();
+  if (!base || !adminToken) return null;
+  try {
+    const res = await fetch(`${base}/admin-analytics`, {
+      method: 'POST',
+      headers: gatewayHeaders({
+        'Content-Type': 'application/json',
+        'x-admin-token': adminToken,
+      }),
+      body: '{}',
+    });
+    if (!res.ok) {
+      console.error('admin-analytics failed:', res.status, await res.text().catch(() => ''));
+      return null;
+    }
+    return (await res.json()) as AdminAnalytics;
+  } catch (err) {
+    console.error('Error calling admin-analytics:', err);
+    return null;
+  }
+}
+
+export interface VercelAnalytics {
+  configured: boolean;
+  error?: string;
+  windowDays?: number;
+  totals?: { pageviews: number; visitors: number; customEvents: number };
+  daily?: { date: string; pageviews: number; visitors: number }[];
+  topPages?: { name: string; pageviews: number; visitors: number }[];
+  countries?: { name: string; pageviews: number; visitors: number }[];
+  devices?: { name: string; pageviews: number; visitors: number }[];
+  customEvents?: { name: string; count: number; visitors: number }[];
+}
+
+export async function fetchVercelAnalytics(): Promise<VercelAnalytics | null> {
+  const base = functionsBase();
+  const adminToken = getAdminToken();
+  if (!base || !adminToken) return null;
+  try {
+    const res = await fetch(`${base}/admin-vercel-analytics`, {
+      method: 'POST',
+      headers: gatewayHeaders({
+        'Content-Type': 'application/json',
+        'x-admin-token': adminToken,
+      }),
+      body: '{}',
+    });
+    if (!res.ok) {
+      console.error('admin-vercel-analytics failed:', res.status, await res.text().catch(() => ''));
+      return null;
+    }
+    return (await res.json()) as VercelAnalytics;
+  } catch (err) {
+    console.error('Error calling admin-vercel-analytics:', err);
+    return null;
+  }
+}
+
 export function getAdminSessionRemainingMs(): number {
   const raw = sessionStorage.getItem(ADMIN_EXPIRES_KEY);
   const expiresAt = raw ? Number(raw) : NaN;

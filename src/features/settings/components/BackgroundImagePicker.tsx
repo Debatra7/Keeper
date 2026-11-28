@@ -109,7 +109,13 @@ export function BackgroundImagePicker({
       const up = await uploadAsset(file, 'image');
       const preview = (await signedUrl(up.path)) ?? undefined;
       setUploads((prev) => [
-        { id: up.id, path: up.path, mimeType: file.type, createdAt: new Date().toISOString(), preview },
+        {
+          id: up.id,
+          path: up.path,
+          mimeType: file.type,
+          createdAt: new Date().toISOString(),
+          preview,
+        },
         ...prev.filter((u) => u.id !== up.id),
       ]);
       onSelect({ type: 'upload', asset_id: up.id });

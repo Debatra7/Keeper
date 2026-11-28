@@ -1,6 +1,11 @@
 import { db } from '../../../infrastructure/local-store/db';
 import { isSupabaseConfigured, rpc, supabase } from '../../../infrastructure/supabase/client';
-import { queueMutation, pushMutations } from '../../../infrastructure/sync-engine/engine';
+import {
+  queueMutation,
+  pushMutations,
+  withoutMutationActivity,
+} from '../../../infrastructure/sync-engine/engine';
+import { logActivity } from '../../activity/service';
 import { uuid } from '../../../shared/utilities/core';
 import type { EntityType } from '../../../shared/types/domain';
 
@@ -111,11 +116,12 @@ async function wipeCloudWorkspace(): Promise<void> {
 
 export async function factoryReset(scope: ResetScope): Promise<void> {
   const uid = await authedUid();
+  await logActivity('factory_reset', `Factory reset — ${scope} data deleted`).catch(() => {});
 
   if (scope !== 'local' && uid) {
     // Throws if the server can't confirm the deletes; aborts before any
     // local wipe so cloud data is never silently kept.
-    await wipeCloudWorkspace();
+    await withoutMutationActivity(() => wipeCloudWorkspace());
     await deleteCloudBackups(uid);
     // Pending local mutations would resurrect the just-deleted cloud rows on
     // the next sync — drop them so the cloud stays empty.
@@ -125,7 +131,7 @@ export async function factoryReset(scope: ResetScope): Promise<void> {
   if (scope === 'local' && uid && supabase) {
     // Sign out so the next launch doesn't rehydrate the kept cloud workspace
     // into what should be an empty local store.
-    await supabase.auth.signOut().catch(() => {});
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
   }
 
   if (scope !== 'cloud') {
