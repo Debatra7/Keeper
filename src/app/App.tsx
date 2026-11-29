@@ -101,6 +101,7 @@ import { kvGet, kvSet } from '../infrastructure/local-store/db';
 import { track } from '../features/analytics/service';
 import { trackFeature } from '../features/analytics/features';
 import { ensureHttpUrl, isHttpUrl, systemAccentColor } from '../shared/utilities/core';
+import { SIGN_IN_REQUEST_EVENT } from '../shared/utilities/authPrompt';
 
 const menuItem = (
   id: string,
@@ -204,6 +205,14 @@ function App() {
     if (mode === 'authenticated') setAuthModalOpen(false);
   }, [mode]);
 
+  // Any feature can request the sign-in dialog via requestSignIn() — this is
+  // the single place that owns authModalOpen.
+  useEffect(() => {
+    const open = () => setAuthModalOpen(true);
+    window.addEventListener(SIGN_IN_REQUEST_EVENT, open);
+    return () => window.removeEventListener(SIGN_IN_REQUEST_EVENT, open);
+  }, []);
+
   const authPromptTracked = useRef(false);
   useEffect(() => {
     if (!authModalOpen || mode === 'authenticated' || authPromptTracked.current) return;
@@ -298,7 +307,8 @@ function App() {
       ({ action }) => {
         switch (action) {
           case 'search':
-            setSearchFocusRequest((v) => v + 1);
+            if (queryOpen) setQueryOpen(false);
+            else setSearchFocusRequest((v) => v + 1);
             break;
           case 'dashboard':
             setActive(null);
@@ -320,7 +330,7 @@ function App() {
             break;
         }
       },
-      [hasActiveCollection, modal, requestCloseModal]
+      [hasActiveCollection, modal, queryOpen, requestCloseModal]
     ),
   });
 
@@ -1742,7 +1752,6 @@ function App() {
               )}
               {modal === 'settings' && (
                 <SettingsPanel
-                  onClose={() => setModal(null)}
                   onSignIn={() => setAuthModalOpen(true)}
                   initialSection={settingsSection}
                   onDirtyChange={setSettingsDirty}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Lock, Plus, Trash2, Unlock, X } from 'lucide-react';
+import { Lock, Plus, Trash2, Unlock } from 'lucide-react';
 import type { DashboardWidget } from '../types';
 import { useGsapEnter } from '../../../shared/hooks/useGsap';
 import {
@@ -9,13 +9,14 @@ import {
   useFormatters,
   useRegionPrefs,
 } from '../../../shared/utilities/region';
-import { clamp } from '../../../shared/utilities/core';
+import { clamp, cn } from '../../../shared/utilities/core';
 import {
   readCalendarConfig,
   readClockConfig,
   readListConfig,
   widgetFontScale,
   readWidgetAppearance,
+  widgetFontFamily,
 } from '../services/widgetConfig';
 import { db, widgetDataKey } from '../../../infrastructure/local-store/db';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
@@ -213,9 +214,13 @@ function DashboardWidget({
   const [isLocked, setIsLocked] = useState(w.locked ?? false);
   const isSearch = w.type === 'search';
   const accentColor = readWidgetAppearance(w.config).accentColor;
+  const widgetFont = widgetFontFamily(w.config);
   const fontScale = widgetFontScale(w.config);
-  const minW = w.type === 'calendar' ? 200 : w.type === 'list' ? 170 : 150;
-  const minH = w.type === 'calendar' ? 210 : w.type === 'list' ? 130 : 90;
+  // Keep these floors at or above the .dashboard-widget CSS minimums
+  // (min-width: 170px / min-height: 100px) so the stored rect always matches
+  // what actually renders.
+  const minW = w.type === 'calendar' ? 200 : 170;
+  const minH = w.type === 'calendar' ? 210 : w.type === 'list' ? 130 : 100;
 
   useEffect(() => {
     setIsLocked(w.locked ?? false);
@@ -411,7 +416,7 @@ function DashboardWidget({
   return (
     <div
       ref={ref}
-      className={`dashboard-widget${isSearch ? ' is-search' : ''}${drag?.moved ? ' is-dragging' : ''}`}
+      className={cn('dashboard-widget', isSearch && 'is-search', drag?.moved && 'is-dragging')}
       data-context-menu={isSearch ? undefined : 'dashboard-widget'}
       data-widget-id={w.id}
       style={
@@ -421,6 +426,7 @@ function DashboardWidget({
           ...(isSearch ? {} : { width: w.w, height: w.h }),
           '--widget-font-scale': fontScale,
           ...(accentColor ? { '--accent': accentColor } : {}),
+          ...(widgetFont ? { '--widget-font': widgetFont } : {}),
         } as CSSProperties
       }
       onPointerDown={handlePointerDown}
@@ -436,7 +442,7 @@ function DashboardWidget({
         <>
           <button
             data-widget-ui
-            className={`widget-lock${isLocked ? ' is-locked' : ''}`}
+            className={cn('widget-lock', isLocked && 'is-locked')}
             aria-label={isLocked ? 'Unlock widget' : 'Lock widget'}
             title={isLocked ? 'Unlock widget' : 'Lock widget'}
             aria-pressed={isLocked}
@@ -598,7 +604,7 @@ function ListWidget({ widget: w, onAddSite }: { widget: DashboardWidget; onAddSi
                 if (ok) persist(storedItems.filter((i) => i.id !== item.id));
               }}
             >
-              <X size={10} />
+              <Trash2 size={11} />
             </button>
           </div>
         ))}

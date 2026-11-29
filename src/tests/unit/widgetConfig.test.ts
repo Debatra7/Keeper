@@ -12,15 +12,24 @@ import {
 
 describe('readWidgetAppearance', () => {
   it('defaults and validates accent color + font size', () => {
-    expect(readWidgetAppearance(null)).toEqual({ accentColor: null, fontSize: 'medium' });
-    expect(readWidgetAppearance({ accentColor: '#AABBCC', fontSize: 'large' })).toEqual({
+    expect(readWidgetAppearance(null)).toEqual({
+      accentColor: null,
+      fontSize: 'medium',
+      fontFamily: null,
+    });
+    expect(
+      readWidgetAppearance({ accentColor: '#AABBCC', fontSize: 'large', fontFamily: 'Orbitron' })
+    ).toEqual({
       accentColor: '#aabbcc',
       fontSize: 'large',
+      fontFamily: 'Orbitron',
     });
     expect(readWidgetAppearance({ accentColor: 'red', fontSize: 'huge' })).toEqual({
       accentColor: null,
       fontSize: 'medium',
+      fontFamily: null,
     });
+    expect(readWidgetAppearance({ fontFamily: "bad';font:x" }).fontFamily).toBeNull();
   });
 });
 
@@ -38,6 +47,7 @@ describe('readClockConfig', () => {
     expect(readClockConfig(undefined)).toEqual({
       accentColor: null,
       fontSize: 'medium',
+      fontFamily: null,
       timeFormat: 'system',
       showSeconds: false,
       showDate: true,

@@ -78,7 +78,7 @@ async function repairQueuedUserDataMutations(): Promise<void> {
 }
 
 /** Tombstone every entity in the server snapshot, then flush the queue. */
-async function wipeCloudWorkspace(): Promise<void> {
+async function wipeCloudWorkspace(uid: string): Promise<void> {
   const snap = (await rpc('keeper_workspace_snapshot')) as Record<string, any> | null;
   if (!snap) return;
   const rows = (k: string) => (Array.isArray(snap[k]) ? snap[k] : []) as Record<string, any>[];
@@ -99,6 +99,18 @@ async function wipeCloudWorkspace(): Promise<void> {
     const key = String(d.data_key);
     await del('user_data', uuidFromKey(key), { data_key: key });
   }
+
+  // Settings aren't tombstoned — the server upserts the whole row — so reset
+  // them with an empty upsert. That nulls every field (font size, accent,
+  // background, …) and the change-log entry propagates the reset to other
+  // devices on their next pull.
+  await queueMutation({
+    mutationId: uuid(),
+    entityType: 'settings',
+    entityId: uid,
+    op: 'upsert',
+    data: {},
+  });
 
   // Older queued user_data tombstones carry the raw data_key as entityId and
   // would keep failing — rewrite them before flushing.
@@ -121,11 +133,17 @@ export async function factoryReset(scope: ResetScope): Promise<void> {
   if (scope !== 'local' && uid) {
     // Throws if the server can't confirm the deletes; aborts before any
     // local wipe so cloud data is never silently kept.
-    await withoutMutationActivity(() => wipeCloudWorkspace());
+    await withoutMutationActivity(() => wipeCloudWorkspace(uid));
     await deleteCloudBackups(uid);
     // Pending local mutations would resurrect the just-deleted cloud rows on
     // the next sync — drop them so the cloud stays empty.
     await db.mutations.clear();
+  }
+
+  if (scope === 'cloud' && uid) {
+    // Settings aren't part of the tombstone wipe; drop the local row too so
+    // this device mirrors the reset instead of keeping the old font size/theme.
+    await db.settings.delete('self');
   }
 
   if (scope === 'local' && uid && supabase) {

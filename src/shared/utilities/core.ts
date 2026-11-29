@@ -85,3 +85,11 @@ export function timeAgo(iso: string): string {
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
 }
+
+// Supabase returns PostgrestError as a plain object (not instanceof Error),
+// so `e instanceof Error ? e.message : fallback` hides the real failure.
+export function errorMessage(e: unknown, fallback = 'Something went wrong'): string {
+  if (e instanceof Error) return e.message;
+  const msg = (e as { message?: unknown } | null)?.message;
+  return typeof msg === 'string' && msg ? msg : fallback;
+}

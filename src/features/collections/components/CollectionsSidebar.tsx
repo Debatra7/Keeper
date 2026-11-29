@@ -7,6 +7,7 @@ import { CollectionForm } from './CollectionForm';
 import { cn } from '../../../shared/utilities/core';
 import { canCreate } from '../../entitlements/service';
 import { useToast } from '../../../shared/components/Toast';
+import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import type { Collection } from '../../../shared/types/domain';
 
 export function CollectionsSidebar() {
@@ -37,7 +38,10 @@ export function CollectionsSidebar() {
   const add = async () => {
     const check = await canCreate('collections', isAnonymous);
     if (!check.ok) {
-      toast('warning', `${check.reason}. Sign in to create more.`);
+      toast('warning', `${check.reason}. Sign in to create more.`, {
+        label: 'Sign in',
+        onClick: requestSignIn,
+      });
       return;
     }
     setEditing(null);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   onSyncState,
@@ -7,18 +7,13 @@ import {
   setAutomatedSyncEnabled,
   type SyncState,
 } from '../../../infrastructure/sync-engine/engine';
-import { rpc, isSupabaseConfigured, supabase } from '../../../infrastructure/supabase/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { db, kvGet, pendingBytes } from '../../../infrastructure/local-store/db';
-import {
-  AUTOMATED_SYNC_KEY,
-  DEVICE_ID_KEY,
-  SYNC_ENABLED_KEY,
-} from '../../../shared/constants/config';
+import { AUTOMATED_SYNC_KEY, SYNC_ENABLED_KEY } from '../../../shared/constants/config';
 import type { PendingMutation } from '../../../shared/types/domain';
 import { formatBytes, timeAgo } from '../../../shared/utilities/core';
 import { useToast } from '../../../shared/components/Toast';
-import { useConfirm } from '../../../shared/components/ConfirmDialog';
+import { AuthRequired } from '../../../shared/components/AuthRequired';
 import { ToggleRow } from '../../../shared/components/ToggleRow';
 import {
   AlertTriangle,
@@ -32,24 +27,16 @@ import {
   LayoutGrid,
   Link2,
   List,
-  LogOut,
   Palette,
   RefreshCw,
   RotateCcw,
   Settings,
-  Smartphone,
-  Trash2,
-  Undo2,
   User,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  contextMenuDivider,
-  contextMenuItem,
-  useContextMenu,
-} from '../../../shared/components/AppContextMenu';
 
-// Sync diagnostics (spec §12.6–12.7): status, backlog, errors, devices.
+// Sync diagnostics (spec §12.6–12.7): status, backlog, errors. Device &
+// session management lives in DeviceManager (Settings → Data → Account).
 
 const ENTITY_ICONS: Record<string, LucideIcon> = {
   collection: Folder,
@@ -75,29 +62,14 @@ const OP_TONES: Record<string, string> = {
 
 const PROBLEMS_PAGE = 6;
 
-interface DeviceRow {
-  id: string;
-  device_label: string | null;
-  platform: string;
-  app_version: string | null;
-  last_seen_at: string;
-  registered_at: string;
-  revoked_at: string | null;
-}
-
 export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
   const { mode } = useAuth();
   const toast = useToast();
-  const confirm = useConfirm();
-  const contextMenu = useContextMenu();
   const [state, setState] = useState<SyncState | null>(null);
   // Live flags — stay in sync with the topbar badge toggles.
   const enabled = useLiveQuery(() => kvGet<boolean>(SYNC_ENABLED_KEY), []) ?? true;
   const autoSync = useLiveQuery(() => kvGet<boolean>(AUTOMATED_SYNC_KEY), []) ?? true;
   const [bytes, setBytes] = useState(0);
-  const [devices, setDevices] = useState<DeviceRow[]>([]);
-  const [deviceAction, setDeviceAction] = useState<string | null>(null);
-  const currentDeviceId = useLiveQuery(() => kvGet<string>(DEVICE_ID_KEY), []) ?? null;
   const [syncing, setSyncing] = useState(false);
   const [showAllProblems, setShowAllProblems] = useState(false);
   const [expandedProblem, setExpandedProblem] = useState<string | null>(null);
@@ -107,25 +79,10 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
     return rows.sort((a, b) => b.attempts - a.attempts || b.createdAt.localeCompare(a.createdAt));
   }, []);
 
-  const loadDevices = useCallback(async () => {
-    if (mode !== 'authenticated' || !isSupabaseConfigured || !supabase) {
-      setDevices([]);
-      return;
-    }
-    const { data, error } = await supabase
-      .from('keeper_devices')
-      .select('id, device_label, platform, app_version, last_seen_at, registered_at, revoked_at')
-      .order('last_seen_at', { ascending: false });
-    if (!error) setDevices((data ?? []) as DeviceRow[]);
-  }, [mode]);
-
   useEffect(() => onSyncState(setState), []);
   useEffect(() => {
     void pendingBytes().then(setBytes);
   }, [state?.pending, state?.status]);
-  useEffect(() => {
-    void loadDevices();
-  }, [loadDevices, state?.status]);
 
   const sync = async () => {
     setSyncing(true);
@@ -134,94 +91,6 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
       toast('success', 'Sync complete');
     } finally {
       setSyncing(false);
-    }
-  };
-
-  const revoke = async (device: DeviceRow) => {
-    const ok = await confirm({
-      title: 'Revoke device?',
-      message: `Revoke sync access for ${device.device_label || device.platform}? It will stop pushing changes until restored.`,
-      confirmLabel: 'Revoke',
-      tone: 'danger',
-    });
-    if (!ok) return;
-    setDeviceAction(`revoke:${device.id}`);
-    try {
-      await rpc('keeper_revoke_device', { p_device_id: device.id });
-      await loadDevices();
-      toast(
-        'success',
-        device.id === currentDeviceId
-          ? 'This device was revoked — sync is paused here.'
-          : 'Device revoked'
-      );
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Could not revoke device');
-    } finally {
-      setDeviceAction(null);
-    }
-  };
-
-  const restore = async (device: DeviceRow) => {
-    setDeviceAction(`restore:${device.id}`);
-    try {
-      await rpc('keeper_restore_device', { p_device_id: device.id });
-      await loadDevices();
-      toast('success', 'Device restored');
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Could not restore device');
-    } finally {
-      setDeviceAction(null);
-    }
-  };
-
-  const revokeOtherDevices = async () => {
-    const targets = devices.filter((d) => !d.revoked_at && d.id !== currentDeviceId);
-    if (targets.length === 0) {
-      toast('info', 'No other active devices');
-      return;
-    }
-    const ok = await confirm({
-      title: 'Revoke other devices?',
-      message: `This revokes sync access for ${targets.length} other device${targets.length === 1 ? '' : 's'}. This device stays active.`,
-      confirmLabel: 'Revoke all',
-      tone: 'danger',
-    });
-    if (!ok) return;
-    setDeviceAction('revoke-others');
-    try {
-      for (const d of targets) {
-        await rpc('keeper_revoke_device', { p_device_id: d.id });
-      }
-      await loadDevices();
-      toast('success', `Revoked ${targets.length} device${targets.length === 1 ? '' : 's'}`);
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Could not revoke devices');
-    } finally {
-      setDeviceAction(null);
-    }
-  };
-
-  const signOutOtherSessions = async () => {
-    const ok = await confirm({
-      title: 'Sign out other sessions?',
-      message:
-        'This signs out every other browser/device session for this account. This device stays signed in.',
-      confirmLabel: 'Sign out others',
-      tone: 'warning',
-    });
-    if (!ok) return;
-    setDeviceAction('signout-others');
-    try {
-      if (!supabase) throw new Error('supabase_not_configured');
-      const { error } = await supabase.auth.signOut({ scope: 'others' });
-      if (error) throw error;
-      toast('success', 'Other sessions signed out');
-      await loadDevices();
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Could not sign out other sessions');
-    } finally {
-      setDeviceAction(null);
     }
   };
 
@@ -259,51 +128,9 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
     toast('success', `Retry queued for ${rows.length} mutation${rows.length === 1 ? '' : 's'}`);
   };
 
-  const openDeviceMenu = (event: MouseEvent, device: DeviceRow) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const revoked = Boolean(device.revoked_at);
-    contextMenu.open({
-      x: event.clientX,
-      y: event.clientY,
-      title: device.device_label || device.platform,
-      items: [
-        contextMenuItem(
-          'copy-id',
-          'Copy device ID',
-          () => void copy(device.id, 'Device ID copied'),
-          {
-            icon: Copy,
-          }
-        ),
-        contextMenuItem(
-          'copy-seen',
-          'Copy last seen',
-          () => void copy(device.last_seen_at, 'Timestamp copied'),
-          { icon: Copy }
-        ),
-        contextMenuDivider,
-        ...(revoked
-          ? [
-              contextMenuItem('restore', 'Restore device', () => void restore(device), {
-                icon: Undo2,
-              }),
-            ]
-          : [
-              contextMenuItem('revoke', 'Revoke device', () => void revoke(device), {
-                icon: Trash2,
-                danger: true,
-              }),
-            ]),
-      ],
-    });
-  };
-
   if (mode !== 'authenticated') {
     return (
-      <div className="mx-auto max-w-xl p-6 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
-        <p>Cloud sync requires an account. Your anonymous workspace stays on this device.</p>
-      </div>
+      <AuthRequired message="Cloud sync requires an account. Your anonymous workspace stays on this device." />
     );
   }
 
@@ -395,88 +222,6 @@ export function SyncDiagnostics({ onClose }: { onClose: () => void }) {
           You appear to be offline — mutations will queue and sync when connectivity returns.
         </div>
       )}
-
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-[calc(13px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide text-[var(--muted)]">
-          <Smartphone size={14} /> Devices
-        </h3>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            className="btn ghost !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
-            disabled={deviceAction !== null}
-            onClick={() => void revokeOtherDevices()}
-          >
-            <Trash2 size={12} /> Revoke others
-          </button>
-          <button
-            type="button"
-            className="btn ghost !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
-            disabled={deviceAction !== null}
-            onClick={() => void signOutOtherSessions()}
-          >
-            <LogOut size={12} /> Sign out other sessions
-          </button>
-        </div>
-      </div>
-      <p className="mb-2 text-[calc(11px_*_var(--font-scale,_1))] leading-snug text-[var(--muted)]">
-        Revoking blocks sync on that install; signing out other sessions ends their account login.
-        Right-click a device for more options.
-      </p>
-      <div className="flex flex-col gap-2">
-        {devices.map((d) => (
-          <div
-            key={d.id}
-            className="panel flex items-center gap-3 px-3.5 py-2.5 text-[calc(12.5px_*_var(--font-scale,_1))]"
-            onContextMenu={(event) => openDeviceMenu(event, d)}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5 font-medium">
-                <span className="truncate">{d.device_label || d.platform}</span>
-                {d.id === currentDeviceId && (
-                  <span className="chip !text-[calc(10px_*_var(--font-scale,_1))] text-[var(--accent)]">
-                    this device
-                  </span>
-                )}
-              </div>
-              <div className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
-                {d.platform} · v{d.app_version ?? '?'} · seen {timeAgo(d.last_seen_at)}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {d.revoked_at && (
-                <span className="chip !text-[calc(10px_*_var(--font-scale,_1))] text-[var(--danger)]">
-                  revoked
-                </span>
-              )}
-              {d.revoked_at ? (
-                <button
-                  className="btn !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
-                  disabled={deviceAction !== null}
-                  onClick={() => void restore(d)}
-                >
-                  <Undo2 size={12} />
-                  {deviceAction === `restore:${d.id}` ? 'Restoring…' : 'Restore'}
-                </button>
-              ) : (
-                <button
-                  className="btn danger !min-h-7 !px-2.5 !text-[calc(11px_*_var(--font-scale,_1))]"
-                  disabled={deviceAction !== null}
-                  onClick={() => void revoke(d)}
-                >
-                  <Trash2 size={12} />
-                  {deviceAction === `revoke:${d.id}` ? 'Revoking…' : 'Revoke'}
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-        {devices.length === 0 && (
-          <p className="text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
-            No registered devices yet.
-          </p>
-        )}
-      </div>
 
       {(problemMutations?.length ?? 0) > 0 && (
         <div className="mt-6">

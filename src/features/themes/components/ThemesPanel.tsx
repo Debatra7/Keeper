@@ -10,6 +10,7 @@ import {
 } from '../../import-export/service';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import { useToast } from '../../../shared/components/Toast';
+import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import { canCreate } from '../../entitlements/service';
 import { Download, Plus, Trash2, Upload, Copy, Palette } from 'lucide-react';
 import {
@@ -58,7 +59,10 @@ export function ThemesPanel() {
     if (!name.trim()) return;
     const check = await canCreate('themes', isAnonymous);
     if (!check.ok) {
-      toast('warning', `${check.reason}. Sign in to save more themes.`);
+      toast('warning', `${check.reason}. Sign in to save more themes.`, {
+        label: 'Sign in',
+        onClick: requestSignIn,
+      });
       return;
     }
     await saveTheme({ name: name.trim(), themeData: capture() });

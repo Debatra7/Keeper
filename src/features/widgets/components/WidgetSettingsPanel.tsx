@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarDays, Clock3, List, Plus, Type } from 'lucide-react';
 import { db } from '../../../infrastructure/local-store/db';
@@ -7,6 +7,8 @@ import { useToast } from '../../../shared/components/Toast';
 import { Select } from '../../../shared/components/Select';
 import { ToggleRow } from '../../../shared/components/ToggleRow';
 import { ColorPicker } from '../../../shared/components/ColorPicker';
+import { FontSelector } from '../../../shared/components/FontSelector';
+import { FONT_FAMILIES } from '../../../shared/constants/config';
 import { useSiteConfig } from '../../admin/service';
 import type { Widget } from '../../../shared/types/domain';
 import {
@@ -22,6 +24,7 @@ import {
   type ListWidgetConfig,
   type WidgetSettingsKind,
 } from '../services/widgetConfig';
+import type { SettingsFooterAction } from '../../settings/footer';
 
 const COMPACT: Record<WidgetSettingsKind, (config: unknown) => Record<string, unknown>> = {
   clock: compactClockConfig,
@@ -53,7 +56,13 @@ const FONT_SIZE_OPTIONS = [
   { value: 'large', label: 'Large' },
 ];
 
-export function WidgetSettingsPanel({ widgetType }: { widgetType: WidgetSettingsKind }) {
+export function WidgetSettingsPanel({
+  widgetType,
+  onFooterChange,
+}: {
+  widgetType: WidgetSettingsKind;
+  onFooterChange?: (action: SettingsFooterAction | null) => void;
+}) {
   const widgets = useLiveQuery(
     () => db.widgets.filter((w) => !w.deletedAt && w.widgetType === widgetType).sortBy('sortOrder'),
     [widgetType]
@@ -98,7 +107,12 @@ export function WidgetSettingsPanel({ widgetType }: { widgetType: WidgetSettings
           />
         </div>
       )}
-      <WidgetConfigForm key={widget.id} widget={widget} widgetType={widgetType} />
+      <WidgetConfigForm
+        key={widget.id}
+        widget={widget}
+        widgetType={widgetType}
+        onFooterChange={onFooterChange}
+      />
     </div>
   );
 }
@@ -106,9 +120,11 @@ export function WidgetSettingsPanel({ widgetType }: { widgetType: WidgetSettings
 function WidgetConfigForm({
   widget,
   widgetType,
+  onFooterChange,
 }: {
   widget: Widget;
   widgetType: WidgetSettingsKind;
+  onFooterChange?: (action: SettingsFooterAction | null) => void;
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState<Record<string, unknown>>(() => ({
@@ -131,6 +147,25 @@ function WidgetConfigForm({
     }
   };
 
+  // Report unsaved state to the settings footer; a ref keeps `save` out of
+  // the effect deps so reports only fire when dirty/busy actually change.
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  const discard = useCallback(() => {
+    setDraft({ ...(widget.config ?? {}) });
+  }, [widget.config]);
+  useEffect(() => {
+    onFooterChange?.({
+      dirty,
+      saving: busy,
+      onSave: () => void saveRef.current(),
+      onCancel: discard,
+    });
+    return () => onFooterChange?.(null);
+  }, [onFooterChange, dirty, busy, discard]);
+
   return (
     <>
       {widgetType === 'clock' && <ClockFields config={readClockConfig(draft)} onPatch={patch} />}
@@ -139,18 +174,6 @@ function WidgetConfigForm({
       )}
       {widgetType === 'list' && <ListFields config={readListConfig(draft)} onPatch={patch} />}
       <AppearanceFields draft={draft} onPatch={patch} label={META[widgetType].label} />
-      {dirty && (
-        <div className="settings-actions">
-          <button
-            type="button"
-            className="primary-button"
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            {busy ? 'Saving…' : 'Save widget settings'}
-          </button>
-        </div>
-      )}
     </>
   );
 }
@@ -324,6 +347,19 @@ function AppearanceFields({
         systemDefault
         presets={siteConfig.accentPalette.length ? [...siteConfig.accentPalette] : undefined}
       />
+      <div className="collection-setting-label mt-3 w-full">
+        Font
+        <FontSelector
+          value={appearance.fontFamily ?? ''}
+          options={siteConfig.allowedFonts.length ? siteConfig.allowedFonts : FONT_FAMILIES}
+          onChange={(v) => onPatch('fontFamily', v || null)}
+          defaultOption={{
+            value: '',
+            label: 'Default',
+            previewFontFamily: `'DM Sans', sans-serif`,
+          }}
+        />
+      </div>
       <label className="collection-setting-label mt-3">
         Text size
         <Select
@@ -335,7 +371,7 @@ function AppearanceFields({
         />
       </label>
       <small className="settings-help mt-3">
-        Accent and text size apply only to this {label.toLowerCase()} widget.
+        Accent, font, and text size apply only to this {label.toLowerCase()} widget.
       </small>
     </div>
   );

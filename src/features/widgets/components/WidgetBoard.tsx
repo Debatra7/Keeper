@@ -7,6 +7,7 @@ import {
   saveWidgetData,
 } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
+import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import { Select, dropdownMenuSurfaceClass } from '../../../shared/components/Select';
 import { canCreate } from '../../entitlements/service';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
@@ -63,7 +64,10 @@ export function WidgetBoard() {
     }
     const check = await canCreate('widgets', isAnonymous);
     if (!check.ok) {
-      toast('warning', `${check.reason}. Sign in to add more widgets.`);
+      toast('warning', `${check.reason}. Sign in to add more widgets.`, {
+        label: 'Sign in',
+        onClick: requestSignIn,
+      });
       return;
     }
     const count = widgets?.length ?? 0;

@@ -1990,9 +1990,6 @@
     font-size: calc(var(--text-xs) * var(--font-scale, 1));
     line-height: var(--leading-copy);
   }
-  & .settings-actions .cancel-button {
-    font-size: calc(var(--text-xs) * var(--font-scale, 1));
-  }
   & :is(button, select, input) {
     font-family: var(--ui-font, 'DM Sans', sans-serif);
   }
@@ -2010,6 +2007,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   @variant max-[600px] {
     min-height: 0;
@@ -2017,28 +2015,43 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
 }
+@utility settings-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px 0 0;
+}
 @utility settings-nav {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.12);
+  @variant max-[600px] {
+    border-right: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+}
+@utility settings-nav-scroll {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
+  padding: 30px 16px 64px;
   &::-webkit-scrollbar {
     display: none;
   }
-  padding: 30px 16px;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.12);
   @variant max-[600px] {
     display: flex;
     align-items: center;
     gap: 5px;
     padding: 10px 14px;
-    border-right: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     overflow-x: auto;
-    scrollbar-width: thin;
-  }
-  @variant max-[600px] {
-    overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
   }
 }
@@ -2273,23 +2286,6 @@
     background-clip: padding-box;
   }
 }
-@utility settings-actions {
-  box-sizing: border-box;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  min-height: 88px;
-  padding: 18px 16px 28px;
-  margin: 0;
-  border-top: 0;
-  & .primary-button {
-    height: 40px;
-    min-width: 92px;
-    justify-content: center;
-  }
-}
 @utility collections-strip {
   position: absolute;
   left: 50%;
@@ -2461,6 +2457,28 @@
     color: #93c5fd;
     flex: none;
   }
+}
+/* Action button inside a toast (e.g. "Sign in" on quota prompts) — overrides
+   the generic icon-button styling of `.toast > button`. */
+.toast > .toast-action {
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-size: calc(11px * var(--font-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition:
+    background var(--t-micro),
+    border-color var(--t-micro),
+    color var(--t-micro);
+}
+.toast > .toast-action:hover {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  color: var(--accent);
 }
 @utility confirm-overlay {
   z-index: 30;
@@ -3787,6 +3805,7 @@
 @utility dashboard-widget {
   container-type: size;
   position: relative;
+  font-family: var(--widget-font, inherit);
   min-width: 170px;
   min-height: 100px;
   padding: 18px;
@@ -3981,7 +4000,7 @@
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  opacity: 0.45;
+  opacity: 0;
   transition:
     opacity 0.12s,
     color 0.12s,
@@ -3990,7 +4009,8 @@
     width: 55%;
     height: 55%;
   }
-  .widget-list-row:hover & {
+  .widget-list-row:hover &,
+  &:focus-visible {
     opacity: 1;
   }
   &:hover {
@@ -4081,7 +4101,6 @@
     opacity: 1;
   }
   &:hover {
-    background: rgba(255, 255, 255, 0.1);
     color: var(--text);
   }
   @variant max-[760px] {

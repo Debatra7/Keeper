@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Image as ImageIcon, Trash2 } from 'lucide-react';
 import { db } from '../../../infrastructure/local-store/db';
@@ -11,6 +11,7 @@ import { ACCENT_PALETTE, FONT_FAMILIES } from '../../../shared/constants/config'
 import { systemAccentColor } from '../../../shared/utilities/core';
 import { useSiteConfig } from '../../admin/service';
 import type { Collection } from '../../../shared/types/domain';
+import type { SettingsFooterAction } from '../../settings/footer';
 
 // Per-collection styling (spec §5): accent color, wallpaper, tab/card fonts
 // and type sizes. Writes go through saveCollection so they sync like any
@@ -23,7 +24,11 @@ const SIZE_OPTIONS = [
   ...FONT_SIZES.map((s) => ({ value: String(s.value), label: `${s.label} (${s.value}px)` })),
 ];
 
-export function CollectionStylePanel() {
+export function CollectionStylePanel({
+  onFooterChange,
+}: {
+  onFooterChange?: (action: SettingsFooterAction | null) => void;
+}) {
   const collections = useLiveQuery(
     () => db.collections.filter((c) => !c.deletedAt).sortBy('sortOrder'),
     []
@@ -70,12 +75,18 @@ export function CollectionStylePanel() {
         />
       </div>
       {/* key remounts the form (and resets drafts) when the collection changes */}
-      <StyleForm key={active.id} collection={active} />
+      <StyleForm key={active.id} collection={active} onFooterChange={onFooterChange} />
     </div>
   );
 }
 
-function StyleForm({ collection }: { collection: Collection }) {
+function StyleForm({
+  collection,
+  onFooterChange,
+}: {
+  collection: Collection;
+  onFooterChange?: (action: SettingsFooterAction | null) => void;
+}) {
   const toast = useToast();
   const siteConfig = useSiteConfig();
   const fontOptions = siteConfig.allowedFonts.length ? siteConfig.allowedFonts : FONT_FAMILIES;
@@ -137,6 +148,30 @@ function StyleForm({ collection }: { collection: Collection }) {
       setBusy(false);
     }
   };
+
+  // Report unsaved state to the settings footer; a ref keeps `save` out of
+  // the effect deps so reports only fire when dirty/busy actually change.
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  const discard = useCallback(() => {
+    setColor(collection.color ?? '');
+    setWallpaper(initialWallpaper);
+    setNameFont(collection.nameFontFamily ?? '');
+    setCardFont(collection.cardFontFamily ?? '');
+    setTitleSize(collection.titleFontSize ? String(collection.titleFontSize) : '');
+    setCardSize(collection.cardFontSize ? String(collection.cardFontSize) : '');
+  }, [collection, initialWallpaper]);
+  useEffect(() => {
+    onFooterChange?.({
+      dirty,
+      saving: busy,
+      onSave: () => void saveRef.current(),
+      onCancel: discard,
+    });
+    return () => onFooterChange?.(null);
+  }, [onFooterChange, dirty, busy, discard]);
 
   return (
     <>
@@ -253,18 +288,6 @@ function StyleForm({ collection }: { collection: Collection }) {
         </div>
       </div>
 
-      {dirty && (
-        <div className="settings-actions">
-          <button
-            type="button"
-            className="primary-button"
-            disabled={busy || !wallpaperValid}
-            onClick={() => void save()}
-          >
-            {busy ? 'Saving…' : 'Save style'}
-          </button>
-        </div>
-      )}
     </>
   );
 }

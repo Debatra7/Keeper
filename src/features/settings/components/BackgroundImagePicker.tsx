@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { WallpaperPicker } from '../../../shared/components/WallpaperPicker';
 import { useToast } from '../../../shared/components/Toast';
+import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
 import { getLimits } from '../../entitlements/service';
 import {
@@ -193,9 +194,18 @@ export function BackgroundImagePicker({
         </small>
       )}
       {!authenticated && (
-        <small className="settings-help">
-          Sign in to upload image files — URL wallpapers work in local mode too.
-        </small>
+        <div className="flex flex-wrap items-center gap-2">
+          <small className="settings-help">
+            Sign in to upload image files — URL wallpapers work in local mode too.
+          </small>
+          <button
+            type="button"
+            className="btn !min-h-6 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
+            onClick={requestSignIn}
+          >
+            Sign in
+          </button>
+        </div>
       )}
     </div>
   );

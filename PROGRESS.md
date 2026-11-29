@@ -392,6 +392,11 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       `data_key` (`uuidFromKey`, server ignores `entity_id` for `user_data` and
       deletes by `data.data_key`), plus `repairQueuedUserDataMutations()` which
       rewrites already-queued `user_data` tombstones before flushing
+- [x] Factory reset now clears appearance settings (font size, accent,
+      background): `settings` isn't a tombstoned entity, so `wipeCloudWorkspace`
+      queues an empty `settings` upsert — the server nulls all fields and the
+      change-log entry resets other devices on next pull. Cloud-only scope also
+      drops the local `db.settings` row so this device mirrors the reset
 
 ## Checkpoint schedule UI
 
@@ -783,6 +788,113 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
 - [x] Verified with `npm run typecheck`, `npm run lint`, `npm test`, and
       `npm run build`; `20261129050000_keeper_device_control.sql` applied via
       `npx supabase db push`
+
+## Real session revocation for devices (latest work)
+
+- [x] Root cause: `keeper_devices` rows are device identities, not auth
+      sessions — `keeper_revoke_device` only set `revoked_at`, so the target's
+      Supabase Auth session (and its access token until JWT expiry) stayed
+      alive, and the client ignored the RPC's boolean result so failures
+      looked like silent no-ops
+- [x] Added `20261130000000_device_session_revocation.sql` (applied to prod):
+      `keeper_devices.session_id` records the caller's JWT `session_id` claim
+      on every register/heartbeat; `keeper_revoke_device` now also deletes the
+      matching `auth.sessions` row so the refresh token dies immediately; new
+      `keeper_assert_session()` guard is invoked by `keeper_apply_mutations`,
+      `keeper_pull_changes`, and `keeper_workspace_snapshot` so a revoked
+      session's still-valid access token is rejected on the next privileged
+      RPC instead of living out its JWT lifetime
+- [x] Self-revoke now uses the "Sign out from this device?" confirmation,
+      revokes the device, then runs `signOut({ scope: 'local' })` and returns
+      the app to anonymous mode — no stale authenticated state remains
+- [x] "Revoke other devices" reports partial failures instead of aborting on
+      the first error; RPC boolean results are checked everywhere
+- [x] `ensureDeviceRegistered` recovers from `device_id_conflict` (a different
+      account previously signed in on the same browser) by re-keying the
+      install id and retrying once
+- [x] Verified: typecheck, lint, sync-engine tests (21/21); functions probed
+      live — `keeper_assert_session`/`keeper_pull_changes` resolve and
+      correctly deny anon callers (42501)
+
+## Strict session enforcement on every request (latest work)
+
+- [x] Added `20261130010000_strict_session_enforcement.sql` (applied to prod):
+      `keeper_session_ok()` validates the JWT `session_id` against
+      `auth.sessions` AND checks no `keeper_devices` row bound to that session
+      is revoked, raising `session_revoked`/`device_revoked` loudly; a
+      restrictive RLS policy `keeper_session_guard` was installed on every
+      `public.keeper_*` table via `DO` block so direct PostgREST table
+      reads/writes are checked on every call, not just RPCs;
+      `keeper_assert_session()` now delegates to it and guards the remaining
+      client RPCs (checkpoints, account deletion, entitlements, analytics)
+- [x] `rpc()` in `client.ts` detects `session_revoked`/`device_revoked`
+      errors and fires a one-shot local `signOut({ scope: 'local' })` —
+      revoked sessions are forced back to anonymous mode automatically;
+      `loadDevices` applies the same detection to `.from()` errors
+- [x] JWT lifetime reduced 3600s → 900s via `config.jsonc` +
+      `npx supabase config push` (verified: only `auth.jwt_expiry` changed)
+- [x] Restored devices re-sync automatically: revoke deletes the auth session
+      so refresh fails → auto sign-out; on next login `keeper_register_device`
+      binds the new `session_id` and sync resumes
+- [x] Verified: typecheck, lint, prettier, 84 feature/infra tests pass
+
+## Session hardening + device UX (latest work)
+
+- [x] Added `20261130020000_device_sessions_storage_guard.sql` (applied to
+      prod): `keeper_sessions` table tracks every auth session (JWT
+      session_id) per device with user-agent/IP metadata;
+      `keeper_touch_session` upserts on each register heartbeat;
+      `keeper_revoke_device` now kills ALL auth sessions ever bound to the
+      device (not just the latest) and marks session rows revoked;
+      `keeper_remove_device` hard-deletes revoked device records (session
+      history kept via `on delete set null`); new-device sign-ins emit
+      `keeper_notifications` ('security') + `keeper_activity_log` entries,
+      as do revoke/restore/remove
+- [x] Storage session guard: single restrictive policy
+      `keeper_storage_session_guard` on `storage.objects` covers
+      keeper-assets/profile-pictures/background-images (and future keeper
+      buckets listed in the array) — revoked sessions can no longer
+      upload/download assets
+- [x] Device UX: labels are now friendly ("Chrome on Windows") via
+      `describeDevice()`; device rows show an online dot (<2 min heartbeat),
+      active session count, last IP (context menu "Copy IP address"), and a
+      Remove action for revoked devices
+- [x] Hygiene: `supabase/config.jsonc` converted to standard
+      `supabase/config.toml` via `supabase config convert --to toml`
+      (comments preserved, `config diff` clean); added
+      `src/tests/infrastructure/supabase-client.test.ts` covering
+      `isSessionRevokedError`
+- [x] Verified: typecheck, lint, prettier, 205 tests pass; migration applied
+      via `db push --remote`; `keeper_remove_device`/`keeper_sessions`
+      probed live (42501 for anon = correct)
+- [x] Fixed prod bug: `keeper_touch_updated_at` trigger was attached to
+      `keeper_devices` (no `updated_at` column) so every UPDATE — heartbeat,
+      revoke, restore — raised `record "new" has no field "updated_at"`;
+      dropped the trigger on that table and hardened
+      `keeper_set_updated_at()` (`20261130030000`, applied)
+- [x] Settings → Data no longer shows the tool-picker overview; it opens
+      Sync diagnostics (first subsection) directly like every other section
+- [x] Device & session management moved out of Sync diagnostics into a new
+      `DeviceManager` component rendered under Settings → Data → Account
+      (revoke/restore/remove, revoke-others, sign-out-others, context menu,
+      session counts, online dot, last IP all preserved)
+- [x] Activity history retention (7 days): `20261201000000_activity_retention.sql`
+      adds an AFTER INSERT trigger on `keeper_activity_log` that purges the
+      user's entries older than 7 days server-side, plus a one-time backlog
+      purge; `listActivity` also prunes opportunistically on read;
+      ActivityPanel gains a "Clear history" button (confirm dialog) and a
+      per-entry "Delete entry" context-menu action; service exports
+      `deleteActivityEvent`/`clearActivity`/`ACTIVITY_RETENTION_DAYS`;
+      fixed `clearActivity` (PostgREST rejects unfiltered DELETEs — now
+      bounded by `created_at >= epoch`); added `errorMessage()` helper so
+      plain-object PostgrestErrors surface real messages in toasts
+- [x] Global sign-in prompt: `requestSignIn()` (shared/utilities/authPrompt)
+      dispatches an event App listens for to open the auth modal — no prop
+      drilling; `AuthRequired` component renders message + Sign in button and
+      now gates Activity/Sync diagnostics/Checkpoints/account-section
+      anonymous states; Toast supports an action button so quota-limit
+      warnings (widgets/themes/collections/bookmarks/lists) get a "Sign in"
+      action; BackgroundImagePicker anonymous hint has a Sign in button
 
 ## Vitest test suite (latest work)
 

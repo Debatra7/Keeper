@@ -132,6 +132,36 @@ export interface DeviceRegistration {
   revoked: boolean;
 }
 
+// Human-friendly device label derived from the user agent, e.g.
+// "Chrome on Windows" — shown in Sync diagnostics and notifications.
+export function describeDevice(ua: string = navigator.userAgent): string {
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\/|Opera/.test(ua)
+      ? 'Opera'
+      : /Chrome\//.test(ua)
+        ? 'Chrome'
+        : /Firefox\//.test(ua)
+          ? 'Firefox'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : 'Browser';
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /iPhone|iPad|iPod/.test(ua)
+        ? 'iOS'
+        : /Mac OS/.test(ua)
+          ? 'macOS'
+          : /CrOS/.test(ua)
+            ? 'ChromeOS'
+            : /Linux/.test(ua)
+              ? 'Linux'
+              : 'web';
+  return `${browser} on ${os}`;
+}
+
 export async function ensureDeviceRegistered(): Promise<DeviceRegistration> {
   const empty: DeviceRegistration = { deviceId: null, revoked: false };
   if (!isSupabaseConfigured || !supabase) return empty;
@@ -143,13 +173,28 @@ export async function ensureDeviceRegistered(): Promise<DeviceRegistration> {
   if (!installId) installId = (await getDeviceId()) ?? uuid();
   await kvSet(DEVICE_INSTALL_ID_KEY, installId);
 
-  try {
-    const res = (await rpc<{ device_id?: string; status?: string }>('keeper_register_device', {
-      p_label: navigator.platform || 'web',
+  const register = (id: string) =>
+    rpc<{ device_id?: string; status?: string }>('keeper_register_device', {
+      p_label: describeDevice(),
       p_platform: 'web',
       p_version: APP_VERSION,
-      p_device_id: installId,
-    })) as { device_id?: string; status?: string };
+      p_device_id: id,
+    }) as Promise<{ device_id?: string; status?: string }>;
+
+  try {
+    let res: { device_id?: string; status?: string };
+    try {
+      res = await register(installId);
+    } catch (e) {
+      // The install id is already bound to a different account's device row
+      // (e.g. another user signed in on this browser). Re-key this install.
+      if (!String((e as { message?: string })?.message ?? e).includes('device_id_conflict')) {
+        throw e;
+      }
+      installId = uuid();
+      await kvSet(DEVICE_INSTALL_ID_KEY, installId);
+      res = await register(installId);
+    }
     const deviceId = res?.device_id ?? installId;
     await kvSet(DEVICE_ID_KEY, deviceId);
     return { deviceId, revoked: res?.status === 'revoked' };

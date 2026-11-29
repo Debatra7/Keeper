@@ -15,13 +15,20 @@ import gsap from 'gsap';
 // error=red, info=blue.
 
 type Kind = 'success' | 'warning' | 'error' | 'info';
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 interface Toast {
   id: number;
   kind: Kind;
   text: string;
+  action?: ToastAction;
 }
 
-const Ctx = createContext<{ toast: (kind: Kind, text: string) => void } | null>(null);
+const Ctx = createContext<{
+  toast: (kind: Kind, text: string, action?: ToastAction) => void;
+} | null>(null);
 
 export function useToast() {
   const c = useContext(Ctx);
@@ -56,9 +63,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   const toast = useCallback(
-    (kind: Kind, text: string) => {
+    (kind: Kind, text: string, action?: ToastAction) => {
       const id = ++seq;
-      setItems((s) => [...s, { id, kind, text }]);
+      setItems((s) => [...s, { id, kind, text, action }]);
       setTimeout(() => dismiss(id), 5000);
     },
     [dismiss]
@@ -106,6 +113,18 @@ function ToastItem({ toast: t, onDismiss }: { toast: Toast; onDismiss: (id: numb
     >
       <Icon size={16} />
       <span>{t.text}</span>
+      {t.action && (
+        <button
+          type="button"
+          className="toast-action"
+          onClick={() => {
+            onDismiss(t.id);
+            t.action?.onClick();
+          }}
+        >
+          {t.action.label}
+        </button>
+      )}
       <button aria-label="Dismiss notification" onClick={() => onDismiss(t.id)}>
         <X size={14} />
       </button>

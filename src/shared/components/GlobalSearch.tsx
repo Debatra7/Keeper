@@ -36,6 +36,7 @@ export function GlobalSearch({
   variant,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const handledFocusRequest = useRef(0);
   const query = value.trim();
   const matches = query
     ? sites
@@ -44,6 +45,14 @@ export function GlobalSearch({
         )
         .slice(0, 5)
     : [];
+
+  // A focus request opens the palette once; afterwards `open` owns visibility
+  // so Escape, outside clicks, and the shortcut toggle can all dismiss it.
+  useEffect(() => {
+    if (focusRequest === handledFocusRequest.current) return;
+    handledFocusRequest.current = focusRequest;
+    if (variant === 'palette' && !open) setOpen(true);
+  }, [focusRequest, open, variant, setOpen]);
 
   useEffect(() => {
     if (focusRequest > 0 || (variant === 'palette' && open)) inputRef.current?.focus();

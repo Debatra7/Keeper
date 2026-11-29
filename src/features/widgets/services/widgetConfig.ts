@@ -13,6 +13,7 @@ export type ListSortOrder = 'manual' | 'name' | 'name-desc';
 export interface WidgetAppearanceConfig {
   accentColor: string | null;
   fontSize: WidgetFontSize;
+  fontFamily: string | null;
 }
 
 export interface ClockWidgetConfig extends WidgetAppearanceConfig {
@@ -51,6 +52,15 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T)
   typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
 const accentColor = (v: unknown) =>
   typeof v === 'string' && HEX_COLOR.test(v) ? v.toLowerCase() : null;
+// Font family names are plain text ("Playfair Display"); reject quotes and
+// CSS-significant characters so a synced config can't break out of the
+// font-family declaration.
+const FONT_FAMILY = /^[^'"\\;{}<>]{1,80}$/;
+const fontFamily = (v: unknown) => {
+  if (typeof v !== 'string') return null;
+  const name = v.trim();
+  return FONT_FAMILY.test(name) ? name : null;
+};
 const fontSize = (v: unknown): WidgetFontSize =>
   typeof v === 'string' && FONT_SIZES.has(v as WidgetFontSize) ? (v as WidgetFontSize) : 'medium';
 const maxItems = (v: unknown) =>
@@ -58,11 +68,21 @@ const maxItems = (v: unknown) =>
 
 export function readWidgetAppearance(config: unknown): WidgetAppearanceConfig {
   const c = asRecord(config);
-  return { accentColor: accentColor(c?.accentColor), fontSize: fontSize(c?.fontSize) };
+  return {
+    accentColor: accentColor(c?.accentColor),
+    fontSize: fontSize(c?.fontSize),
+    fontFamily: fontFamily(c?.fontFamily),
+  };
 }
 
 export function widgetFontScale(config: unknown): number {
   return FONT_SCALES[readWidgetAppearance(config).fontSize];
+}
+
+/** CSS font-family value for a widget, or null to inherit the app font. */
+export function widgetFontFamily(config: unknown): string | null {
+  const family = readWidgetAppearance(config).fontFamily;
+  return family ? `'${family}', sans-serif` : null;
 }
 
 export function readClockConfig(config: unknown): ClockWidgetConfig {
@@ -113,7 +133,7 @@ function compactConfig(
   return out;
 }
 
-const APPEARANCE_KEYS = new Set(['accentColor', 'fontSize']);
+const APPEARANCE_KEYS = new Set(['accentColor', 'fontSize', 'fontFamily']);
 const CLOCK_KEYS = new Set([...APPEARANCE_KEYS, 'timeFormat', 'showSeconds', 'showDate']);
 const CALENDAR_KEYS = new Set([
   ...APPEARANCE_KEYS,
@@ -124,7 +144,7 @@ const CALENDAR_KEYS = new Set([
 ]);
 const LIST_KEYS = new Set([...APPEARANCE_KEYS, 'maxItems', 'sortBy', 'showAddButton']);
 
-const APPEARANCE_DEFAULTS = { accentColor: null, fontSize: 'medium' };
+const APPEARANCE_DEFAULTS = { accentColor: null, fontSize: 'medium', fontFamily: null };
 const CLOCK_DEFAULTS = {
   ...APPEARANCE_DEFAULTS,
   timeFormat: 'system',

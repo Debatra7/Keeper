@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Fragment } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -41,6 +41,8 @@ import { Select } from '../../../shared/components/Select';
 import { FONT_FAMILIES } from '../../../shared/constants/config';
 import type { ImageRef, UserSettings } from '../../../shared/types/domain';
 import { SyncDiagnostics } from '../../sync/components/SyncDiagnostics';
+import { AuthRequired } from '../../../shared/components/AuthRequired';
+import { DeviceManager } from '../../sync/components/DeviceManager';
 import { CheckpointsPanel } from '../../checkpoints/components/CheckpointsPanel';
 import { TransferPanel } from '../../import-export/components/TransferPanel';
 import { ActivityPanel } from '../../activity/components/ActivityPanel';
@@ -48,6 +50,7 @@ import { ThemesPanel } from '../../themes/components/ThemesPanel';
 import { CollectionStylePanel } from '../../collections/components/CollectionStylePanel';
 import { WidgetSettingsPanel } from '../../widgets/components/WidgetSettingsPanel';
 import type { WidgetSettingsKind } from '../../widgets/services/widgetConfig';
+import type { SettingsFooterAction } from '../footer';
 import { useSiteConfig } from '../../admin/service';
 import { logActivity } from '../../activity/service';
 import {
@@ -232,12 +235,10 @@ const HEADINGS: Record<Section, { eyebrow: string; title: string; blurb: string 
 };
 
 export function SettingsPanel({
-  onClose,
   onSignIn,
   initialSection = 'appearance',
   onDirtyChange,
 }: {
-  onClose: () => void;
   onSignIn: () => void;
   initialSection?: Section;
   /** Reports whether appearance/profile edits are unsaved, so the host can
@@ -297,6 +298,13 @@ export function SettingsPanel({
   const [resetting, setResetting] = useState<ResetScope | null>(null);
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  // Unsaved-change report from editable sub-panels (widget/collection style);
+  // rendered as the shared footer Save button at the bottom of the modal.
+  const [panelFooter, setPanelFooter] = useState<SettingsFooterAction | null>(null);
+  const reportFooter = useCallback(
+    (action: SettingsFooterAction | null) => setPanelFooter(action),
+    []
+  );
   const persistedRef = useRef<Partial<UserSettings> | null | undefined>(effectiveSettings);
   useEffect(() => {
     persistedRef.current = effectiveSettings;
@@ -397,8 +405,7 @@ export function SettingsPanel({
       .catch(() => {});
   }, [mode]);
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async () => {
     setSaving(true);
     try {
       // Persist explicit overrides only — null means "follow the admin site
@@ -450,11 +457,9 @@ export function SettingsPanel({
 
   const setSub = (sec: Section, key: string | null) => setSubs((prev) => ({ ...prev, [sec]: key }));
 
-  // Data has no implicit sub — it lands on an overview of its tools so the
-  // panels' "back" action has somewhere to return to. Other sections default
-  // to their first sub-page.
-  const subFor = (sec: Section) =>
-    subs[sec] ?? (sec === 'data' ? null : (SUBS[sec][0]?.key ?? null));
+  // Every section lands on its first sub-page — Data opens Sync diagnostics
+  // directly (the tool-picker overview was removed).
+  const subFor = (sec: Section) => subs[sec] ?? SUBS[sec][0]?.key ?? null;
   const activeSub = subFor(section);
   const subDef = activeSub ? SUBS[section].find((s) => s.key === activeSub) : undefined;
   const heading = activeSub
@@ -494,6 +499,24 @@ export function SettingsPanel({
     displayName !== (profile?.displayName ?? '') ||
     hideEmail !== (profile?.hideEmail ?? false);
 
+  // Cancel discards edits: reset every form field back to the persisted values.
+  const discardChanges = () => {
+    setAccent(persisted?.accentColor ?? '');
+    setBgMode(persisted?.backgroundMode ?? null);
+    setC1(persisted?.backgroundColor1 ?? '');
+    setC2(persisted?.backgroundColor2 ?? '');
+    setBgImage(persisted?.backgroundImage ?? null);
+    setWallpaperUrls(persisted?.wallpaperUrls ?? []);
+    setFont(persisted?.fontFamily ?? '');
+    setUiSize(persisted?.uiSize ?? null);
+    setLocale(persisted?.locale ?? '');
+    setTimezone(persisted?.timezone ?? '');
+    setTimeFormat(persisted?.timeFormat ?? '');
+    setDateStyle(persisted?.dateStyle ?? '');
+    setDisplayName(profile?.displayName ?? '');
+    setHideEmail(profile?.hideEmail ?? false);
+  };
+
   // Let the host know when closing would silently discard edits.
   useEffect(() => {
     onDirtyChange?.(editable && dirty);
@@ -527,6 +550,10 @@ export function SettingsPanel({
       danger: true,
     },
   ];
+
+  // Cloud scopes require an account — anonymous users only get the local wipe.
+  const resetOptions =
+    mode === 'authenticated' ? RESET_OPTIONS : RESET_OPTIONS.filter((o) => o.scope === 'local');
 
   const runFactoryReset = async (scope: ResetScope) => {
     const opt = RESET_OPTIONS.find((o) => o.scope === scope);
@@ -575,8 +602,9 @@ export function SettingsPanel({
           )}
         </div>
       ) : (
-        <p className="settings-help">Sign in to manage account deletion and data controls.</p>
+        <AuthRequired message="Sign in to manage account deletion and data controls." />
       )}
+      {mode === 'authenticated' && isSupabaseConfigured && <DeviceManager />}
       <div className="settings-section">
         <div className="settings-title">DELETE DATA</div>
         <Select
@@ -590,7 +618,7 @@ export function SettingsPanel({
               <span className="truncate">{resetting ? 'Deleting…' : 'Choose what to delete…'}</span>
             </span>
           }
-          options={RESET_OPTIONS.map((opt) => ({
+          options={resetOptions.map((opt) => ({
             value: opt.scope,
             label: opt.label,
             description: opt.hint,
@@ -603,34 +631,6 @@ export function SettingsPanel({
           Delete account above to remove those.
         </p>
       </div>
-    </div>
-  );
-
-  const dataOverview = (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {SUBS.data.map(({ key, label, icon: Icon }) => {
-        const meta = key in TOOL_HEADINGS ? TOOL_HEADINGS[key as DataTool] : null;
-        return (
-          <button
-            key={key}
-            type="button"
-            className="flex flex-col items-start gap-2 rounded-xl border border-[var(--line)] bg-white/[0.03] p-4 text-left transition-colors hover:border-[var(--accent)]/50 hover:bg-white/[0.06]"
-            onClick={() => setSub('data', key)}
-          >
-            <span className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--line)] bg-white/[0.04] text-[var(--accent)]">
-              <Icon size={16} />
-            </span>
-            <span className="text-[calc(13px_*_var(--font-scale,_1))] font-semibold text-[var(--text)]">
-              {label}
-            </span>
-            {meta && (
-              <span className="text-[calc(12px_*_var(--font-scale,_1))] leading-snug text-[var(--muted)]">
-                {meta.blurb}
-              </span>
-            )}
-          </button>
-        );
-      })}
     </div>
   );
 
@@ -650,17 +650,19 @@ export function SettingsPanel({
         case 'account':
           return accountSection;
         default:
-          return dataOverview;
+          return null;
       }
     }
     if (section === 'widgets') {
       if (activeSub === 'clock' || activeSub === 'calendar' || activeSub === 'list') {
-        return <WidgetSettingsPanel widgetType={activeSub} />;
+        return (
+          <WidgetSettingsPanel widgetType={activeSub} onFooterChange={reportFooter} />
+        );
       }
     }
     if (themesActive) return <ThemesPanel />;
     if (section === 'collections') {
-      if (activeSub === 'style') return <CollectionStylePanel />;
+      if (activeSub === 'style') return <CollectionStylePanel onFooterChange={reportFooter} />;
     }
     return null;
   })();
@@ -871,15 +873,17 @@ export function SettingsPanel({
         )}
       </div>
 
-      <ToggleRow
-        icon={EyeOff}
-        title="Hide my email address"
-        tone="info"
-        className="mt-4"
-        checked={hideEmail}
-        description="Masks your sign-in email everywhere it appears in the app. Flip it to preview, then keep or discard with Save / Cancel."
-        onChange={setHideEmail}
-      />
+      {mode === 'authenticated' && (
+        <ToggleRow
+          icon={EyeOff}
+          title="Hide my email address"
+          tone="info"
+          className="mt-4"
+          checked={hideEmail}
+          description="Masks your sign-in email everywhere it appears in the app. Flip it to preview, then keep or discard with Save / Cancel."
+          onChange={setHideEmail}
+        />
+      )}
     </div>
   );
   const localeOptions =
@@ -956,68 +960,64 @@ export function SettingsPanel({
   const formBlocks =
     section === 'appearance' ? APPEARANCE_BLOCKS : section === 'profile' ? PROFILE_BLOCKS : null;
 
-  const saveActions =
-    editable && dirty ? (
-      <div className="settings-actions">
-        <button type="button" className="cancel-button" disabled={saving} onClick={onClose}>
-          Cancel
-        </button>
-        <button type="submit" className="primary-button" disabled={saving}>
-          {saving ? 'Saving…' : 'Save settings'}
-        </button>
-      </div>
-    ) : null;
+  // Shared footer: editable sub-panels (widget/collection style) report their
+  // own save action via panelFooter; the appearance/profile form falls back to
+  // the built-in Save/Cancel rendered inline below.
 
   return (
     <div className="settings-layout">
       <aside className="settings-nav" aria-label="Settings sections">
-        <div className="settings-nav-heading">
-          <Settings size={17} /> <span>Settings</span>
-        </div>
-        {NAV.map(({ key, label, icon: Icon }) => {
-          const items = SUBS[key];
-          const isExpanded = expanded[key];
-          return (
-            <Fragment key={key}>
-              <button
-                type="button"
-                aria-current={section === key ? 'page' : undefined}
-                aria-expanded={items.length > 0 ? isExpanded : undefined}
-                className={`settings-nav-item ${section === key ? 'active' : ''}`}
-                onClick={() => {
-                  setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
-                  setSection(key);
-                }}
-              >
-                <Icon size={16} /> {label}
-                {items.length > 0 && (
-                  <ChevronDown
-                    size={14}
-                    className={`ml-auto transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                  />
+        <div className="settings-nav-scroll">
+          <div className="settings-nav-heading">
+            <Settings size={17} /> <span>Settings</span>
+          </div>
+          {NAV.map(({ key, label, icon: Icon }) => {
+            const items = SUBS[key];
+            const isExpanded = expanded[key];
+            return (
+              <Fragment key={key}>
+                <button
+                  type="button"
+                  aria-current={section === key ? 'page' : undefined}
+                  aria-expanded={items.length > 0 ? isExpanded : undefined}
+                  className={`settings-nav-item ${section === key ? 'active' : ''}`}
+                  onClick={() => {
+                    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+                    setSection(key);
+                  }}
+                >
+                  <Icon size={16} /> {label}
+                  {items.length > 0 && (
+                    <ChevronDown
+                      size={14}
+                      className={`ml-auto transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                    />
+                  )}
+                </button>
+                {isExpanded && items.length > 0 && (
+                  <div className="settings-nav-sub">
+                    {items.map(({ key: subKey, label: subLabel, icon: SubIcon }) => (
+                      <button
+                        key={subKey}
+                        type="button"
+                        aria-current={
+                          section === key && subFor(key) === subKey ? 'page' : undefined
+                        }
+                        className={`settings-nav-subitem ${section === key && subFor(key) === subKey ? 'active' : ''}`}
+                        onClick={() => {
+                          setSection(key);
+                          setSub(key, subKey);
+                        }}
+                      >
+                        <SubIcon size={15} /> {subLabel}
+                      </button>
+                    ))}
+                  </div>
                 )}
-              </button>
-              {isExpanded && items.length > 0 && (
-                <div className="settings-nav-sub">
-                  {items.map(({ key: subKey, label: subLabel, icon: SubIcon }) => (
-                    <button
-                      key={subKey}
-                      type="button"
-                      aria-current={section === key && subFor(key) === subKey ? 'page' : undefined}
-                      className={`settings-nav-subitem ${section === key && subFor(key) === subKey ? 'active' : ''}`}
-                      onClick={() => {
-                        setSection(key);
-                        setSub(key, subKey);
-                      }}
-                    >
-                      <SubIcon size={15} /> {subLabel}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </Fragment>
-          );
-        })}
+              </Fragment>
+            );
+          })}
+        </div>
       </aside>
 
       <section className="settings-main">
@@ -1045,7 +1045,13 @@ export function SettingsPanel({
             {panelContent}
           </div>
         ) : formBlocks && activeSub ? (
-          <form onSubmit={save} className="contents">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+            className="contents"
+          >
             <div
               ref={(el) => {
                 contentRef.current = el;
@@ -1054,9 +1060,52 @@ export function SettingsPanel({
             >
               {formBlocks[activeSub]}
             </div>
-            {saveActions}
           </form>
         ) : null}
+
+        <footer className="settings-footer">
+          {panelFooter?.dirty ? (
+            <>
+              {panelFooter.onCancel && (
+                <button
+                  type="button"
+                  className="cancel-button"
+                  disabled={panelFooter.saving}
+                  onClick={panelFooter.onCancel}
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="button"
+                className="primary-button"
+                disabled={panelFooter.saving}
+                onClick={() => void panelFooter.onSave()}
+              >
+                {panelFooter.saving ? 'Saving…' : 'Save'}
+              </button>
+            </>
+          ) : editable && dirty ? (
+            <>
+              <button
+                type="button"
+                className="cancel-button"
+                disabled={saving}
+                onClick={discardChanges}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={saving}
+                onClick={() => void save()}
+              >
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </>
+          ) : null}
+        </footer>
       </section>
     </div>
   );

@@ -9,6 +9,14 @@ import { track } from '../analytics/service';
 
 // Activity history (spec §15): user-visible events, distinct from the sync
 // change log. Minimized payloads; never stores bookmark contents/URLs.
+// Retention: entries older than ACTIVITY_RETENTION_DAYS are purged server-side
+// on every insert (keeper_activity_log_retention trigger) and opportunistically
+// here; users can also clear history manually.
+
+export const ACTIVITY_RETENTION_DAYS = 7;
+
+const retentionCutoff = () =>
+  new Date(Date.now() - ACTIVITY_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
 export interface ActivityEvent {
   id: string;
@@ -38,6 +46,8 @@ export async function logActivity(
 
 export async function listActivity(limit = 100): Promise<ActivityEvent[]> {
   if (!supabase) return [];
+  // Opportunistic retention prune so the UI never shows entries past the window.
+  void supabase.from('keeper_activity_log').delete().lt('created_at', retentionCutoff());
   const { data, error } = await supabase
     .from('keeper_activity_log')
     .select('id, event_type, entity_type, summary, created_at')
@@ -51,6 +61,27 @@ export async function listActivity(limit = 100): Promise<ActivityEvent[]> {
     summary: r.summary,
     createdAt: r.created_at,
   }));
+}
+
+export async function deleteActivityEvent(id: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('keeper_activity_log').delete().eq('id', id);
+  if (error) throw error;
+  return true;
+}
+
+export async function clearActivity(): Promise<number> {
+  if (!supabase) return 0;
+  // PostgREST rejects unfiltered DELETEs ("DELETE requires a WHERE clause"),
+  // so bound the wipe to the retention epoch — RLS still scopes it to the
+  // caller's own rows.
+  const { data, error } = await supabase
+    .from('keeper_activity_log')
+    .delete()
+    .gte('created_at', '1970-01-01T00:00:00Z')
+    .select('id');
+  if (error) throw error;
+  return (data ?? []).length;
 }
 
 // ---- local mutation -> activity events ----

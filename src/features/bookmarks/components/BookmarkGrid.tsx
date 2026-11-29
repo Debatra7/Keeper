@@ -9,6 +9,7 @@ import {
   setMembershipState,
 } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
+import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
 import { canCreate } from '../../entitlements/service';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
@@ -57,7 +58,10 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
   const add = async () => {
     const check = await canCreate('bookmarks', isAnonymous);
     if (!check.ok) {
-      toast('warning', `${check.reason}. Sign in to create more.`);
+      toast('warning', `${check.reason}. Sign in to create more.`, {
+        label: 'Sign in',
+        onClick: requestSignIn,
+      });
       return;
     }
     setEditing(null);

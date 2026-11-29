@@ -8,6 +8,7 @@ import {
   deleteListItem,
 } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
+import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import { canCreate } from '../../entitlements/service';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import { Plus, Trash2, ExternalLink, Copy, ListChecks } from 'lucide-react';
@@ -49,7 +50,10 @@ export function ListsPanel() {
     if (!newList.trim()) return;
     const check = await canCreate('lists', isAnonymous);
     if (!check.ok) {
-      toast('warning', `${check.reason}. Sign in to create more lists.`);
+      toast('warning', `${check.reason}. Sign in to create more lists.`, {
+        label: 'Sign in',
+        onClick: requestSignIn,
+      });
       return;
     }
     const l = await saveList({ name: newList.trim() });

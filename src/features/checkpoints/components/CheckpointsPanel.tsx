@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../../auth/AuthProvider';
 import { useToast } from '../../../shared/components/Toast';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
+import { AuthRequired } from '../../../shared/components/AuthRequired';
 import { Modal } from '../../../shared/components/Modal';
 import { Select } from '../../../shared/components/Select';
 import { ToggleRow } from '../../../shared/components/ToggleRow';
@@ -200,9 +201,7 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
 
   if (mode !== 'authenticated') {
     return (
-      <div className="mx-auto max-w-xl p-6 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
-        Checkpoints require an account — they are stored in the cloud.
-      </div>
+      <AuthRequired message="Checkpoints require an account — they are stored in the cloud." />
     );
   }
 

@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
   updateEq: vi.fn(),
   selectLimit: vi.fn(),
+  deleteLt: vi.fn(),
+  deleteEq: vi.fn(),
+  deleteSelect: vi.fn(),
   getUser: vi.fn(),
 }));
 
@@ -23,6 +26,12 @@ vi.mock('../../infrastructure/supabase/client', () => ({
         }),
         update: () => ({ eq: mocks.updateEq }),
         insert: mocks.insert,
+        delete: () => ({
+          lt: mocks.deleteLt,
+          eq: mocks.deleteEq,
+          gte: () => ({ select: mocks.deleteSelect }),
+          select: mocks.deleteSelect,
+        }),
       };
     },
   },
@@ -35,7 +44,13 @@ import {
   markNotificationRead,
   notifySelf,
 } from '../../features/notifications/service';
-import { logActivity, listActivity, initActivityLogging } from '../../features/activity/service';
+import {
+  logActivity,
+  listActivity,
+  deleteActivityEvent,
+  clearActivity,
+  initActivityLogging,
+} from '../../features/activity/service';
 import { track, flush } from '../../features/analytics/service';
 import { queueMutation } from '../../infrastructure/sync-engine/engine';
 import { AUTOMATED_SYNC_KEY, DEVICE_ID_KEY, SYNC_ENABLED_KEY } from '../../shared/constants/config';
@@ -61,13 +76,25 @@ const flushMicrotasks = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(async () => {
   await Promise.all(TABLES.map((t) => t.clear()));
   mocks.vercelTrack.mockClear();
-  for (const m of [mocks.rpc, mocks.insert, mocks.updateEq, mocks.selectLimit, mocks.getUser]) {
+  for (const m of [
+    mocks.rpc,
+    mocks.insert,
+    mocks.updateEq,
+    mocks.selectLimit,
+    mocks.deleteLt,
+    mocks.deleteEq,
+    mocks.deleteSelect,
+    mocks.getUser,
+  ]) {
     m.mockReset();
   }
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
   mocks.insert.mockResolvedValue({ error: null });
   mocks.updateEq.mockResolvedValue({ error: null });
   mocks.selectLimit.mockResolvedValue({ data: [], error: null });
+  mocks.deleteLt.mockResolvedValue({ error: null });
+  mocks.deleteEq.mockResolvedValue({ error: null });
+  mocks.deleteSelect.mockResolvedValue({ data: [], error: null });
   await kvSet(SYNC_ENABLED_KEY, false);
   await kvSet(AUTOMATED_SYNC_KEY, false);
   await kvSet(DEVICE_ID_KEY, 'dev-1');
@@ -159,6 +186,22 @@ describe('activity service', () => {
       type: 'bookmark_insert',
       summary: 'Bookmark "X" added',
     });
+    // retention prune is fired alongside the read
+    expect(mocks.deleteLt).toHaveBeenCalledWith('created_at', expect.any(String));
+  });
+
+  it('deleteActivityEvent deletes by id', async () => {
+    await expect(deleteActivityEvent('a1')).resolves.toBe(true);
+    expect(mocks.deleteEq).toHaveBeenCalledWith('id', 'a1');
+  });
+
+  it('clearActivity deletes all rows and returns the count', async () => {
+    mocks.deleteSelect.mockResolvedValueOnce({
+      data: [{ id: 'a1' }, { id: 'a2' }],
+      error: null,
+    });
+    await expect(clearActivity()).resolves.toBe(2);
+    expect(mocks.deleteSelect).toHaveBeenCalledWith('id');
   });
 });
 
