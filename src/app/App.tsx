@@ -188,6 +188,7 @@ function App() {
   const [editingCollection, setEditingCollection] = useState<Collection | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance');
+  const [settingsSub, setSettingsSub] = useState<string | null>(null);
   const [settingsDirty, setSettingsDirty] = useState(false);
 
   // Dialog refs for focus trapping
@@ -870,6 +871,20 @@ function App() {
           },
           { icon: BringToFront }
         ),
+        ...(widget.type === 'clock' || widget.type === 'calendar' || widget.type === 'list'
+          ? [
+              menuItem(
+                'settings',
+                'Widget settings',
+                () => {
+                  setSettingsSection('widgets');
+                  setSettingsSub(widget.type);
+                  setModal('settings');
+                },
+                { icon: Settings }
+              ),
+            ]
+          : []),
         menuItem(
           'reset',
           'Reset position & size',
@@ -1754,6 +1769,7 @@ function App() {
                 <SettingsPanel
                   onSignIn={() => setAuthModalOpen(true)}
                   initialSection={settingsSection}
+                  initialSub={settingsSub}
                   onDirtyChange={setSettingsDirty}
                 />
               )}

@@ -237,10 +237,13 @@ const HEADINGS: Record<Section, { eyebrow: string; title: string; blurb: string 
 export function SettingsPanel({
   onSignIn,
   initialSection = 'appearance',
+  initialSub = null,
   onDirtyChange,
 }: {
   onSignIn: () => void;
   initialSection?: Section;
+  /** Optional sub-page key within initialSection (e.g. a widget kind). */
+  initialSub?: string | null;
   /** Reports whether appearance/profile edits are unsaved, so the host can
    *  guard backdrop/Escape closes against silent data loss. */
   onDirtyChange?: (dirty: boolean) => void;
@@ -261,7 +264,7 @@ export function SettingsPanel({
     help: false,
     about: false,
   });
-  const [subs, setSubs] = useState<Record<Section, string | null>>({
+  const [subs, setSubs] = useState<Record<Section, string | null>>(() => ({
     profile: null,
     appearance: null,
     collections: null,
@@ -269,7 +272,8 @@ export function SettingsPanel({
     data: null,
     help: null,
     about: null,
-  });
+    [initialSection]: SUBS[initialSection].some((s) => s.key === initialSub) ? initialSub : null,
+  }));
   const settings = useLiveQuery(async () => {
     const s = await db.settings.get('self');
     return s ? (({ key: _k, ...rest }) => rest)(s) : null;
