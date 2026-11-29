@@ -1,7 +1,7 @@
 import { ExternalLink, Globe2, MoreHorizontal } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { Site } from '../../../shared/components/types';
+import type { Site } from '../../../shared/types/ui';
 import { ensureHttpUrl } from '../../../shared/utilities/core';
 
 const domainOf = (url: string) => {

@@ -25,6 +25,7 @@ import {
   hasLocalWorkspaceData,
 } from '../merge/service';
 import { runDueCheckpoint } from '../checkpoints/service';
+import { track } from '../analytics/service';
 import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
 
 export type AuthMode = 'loading' | 'anonymous' | 'authenticated';
@@ -66,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
   const bootstrappedFor = useRef<string | null>(null);
+  const lastTrackedUser = useRef<string | null>(null);
 
   const email = user?.email ?? null;
 
@@ -98,9 +100,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const uid = session.user.id;
+      const isNewLogin = lastTrackedUser.current !== uid;
       setUser(session.user);
       await kvSet('authUserId', uid);
       setMode('authenticated');
+      if (isNewLogin) {
+        lastTrackedUser.current = uid;
+        void track('login_completed', {
+          provider: String(session.user.app_metadata?.provider ?? 'email'),
+        });
+      }
 
       if (bootstrappedFor.current === uid) return;
       bootstrappedFor.current = uid;
@@ -211,6 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return;
     await supabase.auth.signOut({ scope: 'local' });
     bootstrappedFor.current = null;
+    lastTrackedUser.current = null;
     // local cache is retained; user returns to anonymous mode (spec §12.1)
     await kvDelete('authUserId');
     setUser(null);

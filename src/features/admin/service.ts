@@ -286,23 +286,61 @@ export async function verifyAdminKey(key: string): Promise<AdminAuthResult> {
 
 // ---- admin analytics (aggregates via admin-analytics edge function) ----
 
+export interface BreakdownRow {
+  name: string;
+  count: number;
+  users?: number;
+  singleSessionUsers?: number;
+  lastSeen?: string;
+}
+
+export interface DailyActivity {
+  date: string;
+  active: number;
+  events: number;
+  newActors: number;
+  eventsByName: Record<string, number>;
+  features: Record<string, number>;
+}
+
+export interface TrafficWindow {
+  actors: number;
+  registeredActors: number;
+  events: number;
+}
+
 export interface AdminAnalytics {
   windowDays: number;
+  rangeDays: number;
   truncated: boolean;
   totals: {
     events: number;
     uniqueActors: number;
+    returningActors: number;
     registeredUsers: number;
-    signups30d: number;
+    activeUsers: number;
+    signups: number;
     lastEventAt: string | null;
   };
-  eventsByName: [string, number][];
-  dailyActive: { date: string; active: number }[];
-  platforms: [string, number][];
-  appVersions: [string, number][];
+  presence?: {
+    windowMinutes: number;
+    usersOnline: number;
+    devicesOnline: number;
+  };
+  traffic?: {
+    day: TrafficWindow;
+    week: TrafficWindow;
+    month: TrafficWindow;
+  };
+  daily: DailyActivity[];
+  dailySignups: { date: string; count: number }[];
+  eventsByName: BreakdownRow[];
+  platforms: BreakdownRow[];
+  appVersions: BreakdownRow[];
+  signupPlatforms: BreakdownRow[];
 }
 
-export async function fetchAdminAnalytics(): Promise<AdminAnalytics | null> {
+export async function fetchAdminAnalytics(days = 30): Promise<AdminAnalytics | null> {
   const base = functionsBase();
   const adminToken = getAdminToken();
   if (!base || !adminToken) return null;
@@ -313,7 +351,7 @@ export async function fetchAdminAnalytics(): Promise<AdminAnalytics | null> {
         'Content-Type': 'application/json',
         'x-admin-token': adminToken,
       }),
-      body: '{}',
+      body: JSON.stringify({ days }),
     });
     if (!res.ok) {
       console.error('admin-analytics failed:', res.status, await res.text().catch(() => ''));
@@ -326,19 +364,40 @@ export async function fetchAdminAnalytics(): Promise<AdminAnalytics | null> {
   }
 }
 
+export interface DimensionRow {
+  name: string;
+  pageviews: number;
+  visitors: number;
+}
+
+export interface CustomEventRow {
+  name: string;
+  count: number;
+}
+
 export interface VercelAnalytics {
   configured: boolean;
   error?: string;
   windowDays?: number;
   totals?: { pageviews: number; visitors: number; customEvents: number };
   daily?: { date: string; pageviews: number; visitors: number }[];
-  topPages?: { name: string; pageviews: number; visitors: number }[];
-  countries?: { name: string; pageviews: number; visitors: number }[];
-  devices?: { name: string; pageviews: number; visitors: number }[];
-  customEvents?: { name: string; count: number; visitors: number }[];
+  windows?: {
+    day: { pageviews: number; visitors: number } | null;
+    week: { pageviews: number; visitors: number } | null;
+    month: { pageviews: number; visitors: number } | null;
+  };
+  hourly?: { hour: number; pageviews: number; visitors: number }[];
+  topPages?: DimensionRow[];
+  countries?: DimensionRow[];
+  devices?: DimensionRow[];
+  browsers?: DimensionRow[];
+  os?: DimensionRow[];
+  referrers?: DimensionRow[];
+  customEvents?: CustomEventRow[];
+  featureUsage?: CustomEventRow[];
 }
 
-export async function fetchVercelAnalytics(): Promise<VercelAnalytics | null> {
+export async function fetchVercelAnalytics(days = 30): Promise<VercelAnalytics | null> {
   const base = functionsBase();
   const adminToken = getAdminToken();
   if (!base || !adminToken) return null;
@@ -349,7 +408,7 @@ export async function fetchVercelAnalytics(): Promise<VercelAnalytics | null> {
         'Content-Type': 'application/json',
         'x-admin-token': adminToken,
       }),
-      body: '{}',
+      body: JSON.stringify({ days }),
     });
     if (!res.ok) {
       console.error('admin-vercel-analytics failed:', res.status, await res.text().catch(() => ''));

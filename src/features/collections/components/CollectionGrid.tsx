@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
-import type { Collection, Site } from '../../../shared/components/types';
+import type { Collection, Site } from '../../../shared/types/ui';
 import { useGsapEnter } from '../../../shared/hooks/useGsap';
 import { SortableSiteCard, SiteDragPreview } from './SiteCard';
 

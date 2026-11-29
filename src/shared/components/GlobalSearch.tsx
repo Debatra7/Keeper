@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ArrowUpRight, Command, Search } from 'lucide-react';
-import type { Site } from './types';
+import type { Site } from '../types/ui';
 import { ensureHttpUrl } from '../utilities/core';
+import { trackFeature } from '../../features/analytics/features';
 
 type SearchSite = Site & { collection: string };
 
@@ -61,6 +62,7 @@ export function GlobalSearch({
 
   const handleSearch = () => {
     if (!query) return;
+    trackFeature(matches.length > 0 ? 'search_site' : 'search_web');
     if (matches.length > 0) {
       window.open(siteHref(matches[0].url), '_blank', 'noopener,noreferrer');
       setOpen(false);

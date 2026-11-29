@@ -34,7 +34,9 @@ npm run lint         # oxlint --deny-warnings
 npm run lint:fix     # oxlint --fix
 npm run format       # prettier --write .
 npm run format:check # prettier --check .
-npm test             # node scripts/test.mjs (node:test suite)
+npm test             # Vitest suite (vitest run)
+npm run test:watch   # Vitest in watch mode
+npm run test:coverage# Vitest with v8 coverage report
 npm run build        # typecheck + vite build
 npm run ci           # full pipeline: format:check, lint, typecheck, test, build
 npm run preview      # preview the production build

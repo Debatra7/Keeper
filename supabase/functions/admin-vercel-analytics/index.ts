@@ -82,6 +82,12 @@ function dayOf(row: VercelRow): string {
   return ts.slice(0, 10);
 }
 
+function hourOf(row: VercelRow): number {
+  const ts = typeof row.timestamp === 'string' ? row.timestamp : '';
+  const n = Number.parseInt(ts.slice(11, 13), 10);
+  return Number.isInteger(n) && n >= 0 && n <= 23 ? n : -1;
+}
+
 async function vercelGet(
   path: string,
   params: Record<string, string>,
@@ -98,6 +104,29 @@ async function vercelGet(
   }
   const body = (await res.json()) as { data?: VercelRow[] };
   return Array.isArray(body.data) ? body.data : [];
+}
+
+async function vercelCount(
+  params: Record<string, string>,
+  token: string,
+  teamId: string
+): Promise<{ pageviews: number; visitors: number } | null> {
+  const url = new URL('https://api.vercel.com/v1/query/web-analytics/visits/count');
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  url.searchParams.set('teamId', teamId);
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    console.error(
+      'Vercel analytics visits/count failed:',
+      res.status,
+      await res.text().catch(() => '')
+    );
+    return null;
+  }
+  const body = (await res.json()) as { data?: unknown };
+  const d = Array.isArray(body.data) ? body.data[0] : body.data;
+  const row = (d ?? {}) as Record<string, unknown>;
+  return { pageviews: num(row.pageviews ?? row.count), visitors: num(row.visitors) };
 }
 
 Deno.serve(async (req: Request) => {
@@ -125,18 +154,54 @@ Deno.serve(async (req: Request) => {
     return json({ configured: false, error: 'VERCEL_TOKEN secret is not set' });
   }
 
+  // Optional { days } selects the reporting window; 0 means all time.
+  let rangeDays = WINDOW_DAYS;
+  try {
+    const body = (await req.json().catch(() => ({}))) as { days?: unknown };
+    const d = Number(body?.days);
+    if (Number.isFinite(d) && d >= 0) rangeDays = Math.min(3650, Math.floor(d));
+  } catch {
+    // keep default
+  }
+
   const projectId = Deno.env.get('VERCEL_PROJECT_ID')?.trim() || DEFAULT_PROJECT_ID;
   const teamId = Deno.env.get('VERCEL_TEAM_ID')?.trim() || DEFAULT_TEAM_ID;
-  const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const since =
+    rangeDays > 0
+      ? new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000).toISOString()
+      : '2020-01-01T00:00:00.000Z';
   const until = new Date().toISOString();
   const base = { projectId, since, until };
 
-  const [dailyRows, pageRows, countryRows, deviceRows, eventRows] = await Promise.all([
+  const sinceFor = (days: number) => new Date(Date.now() - days * 864e5).toISOString();
+  const [
+    dailyRows,
+    hourlyRows,
+    pathRows,
+    countryRows,
+    deviceRows,
+    browserRows,
+    osRows,
+    referrerRows,
+    eventRows,
+    featureRows,
+    dayCount,
+    weekCount,
+    monthCount,
+  ] = await Promise.all([
     vercelGet('visits/aggregate', { ...base, by: 'day' }, token, teamId),
-    vercelGet('visits/aggregate', { ...base, by: 'requestPath', limit: '10' }, token, teamId),
-    vercelGet('visits/aggregate', { ...base, by: 'country', limit: '10' }, token, teamId),
+    vercelGet('visits/aggregate', { ...base, by: 'hour' }, token, teamId),
+    vercelGet('visits/aggregate', { ...base, by: 'requestPath', limit: '25' }, token, teamId),
+    vercelGet('visits/aggregate', { ...base, by: 'country', limit: '12' }, token, teamId),
     vercelGet('visits/aggregate', { ...base, by: 'deviceType', limit: '10' }, token, teamId),
+    vercelGet('visits/aggregate', { ...base, by: 'browserName', limit: '10' }, token, teamId),
+    vercelGet('visits/aggregate', { ...base, by: 'osName', limit: '10' }, token, teamId),
+    vercelGet('visits/aggregate', { ...base, by: 'referrerHostname', limit: '12' }, token, teamId),
     vercelGet('events/aggregate', { ...base, by: 'eventName', limit: '25' }, token, teamId),
+    vercelGet('events/aggregate', { ...base, by: 'eventData/feature', limit: '15' }, token, teamId),
+    vercelCount({ projectId, since: sinceFor(1), until }, token, teamId),
+    vercelCount({ projectId, since: sinceFor(7), until }, token, teamId),
+    vercelCount({ projectId, since: sinceFor(30), until }, token, teamId),
   ]);
 
   if (dailyRows === null) {
@@ -144,6 +209,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const daily = new Map<string, { pageviews: number; visitors: number }>();
+  const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, pageviews: 0, visitors: 0 }));
   let pageviews = 0;
   let visitors = 0;
   for (const r of dailyRows) {
@@ -157,14 +223,21 @@ Deno.serve(async (req: Request) => {
     cur.visitors += vi;
     daily.set(date, cur);
   }
+  for (const r of hourlyRows ?? []) {
+    const hour = hourOf(r);
+    if (hour < 0) continue;
+    hourly[hour].pageviews += metric(r, 'pageviews', 'count');
+    hourly[hour].visitors += metric(r, 'visitors');
+  }
 
-  const dimension = (
-    rows: VercelRow[] | null,
-    key: string
-  ): { name: string; pageviews: number; visitors: number }[] =>
+  const dimension = (rows: VercelRow[] | null, key: string) =>
     (rows ?? [])
+      .filter((r) => {
+        const name = String(r[key] ?? '');
+        return name !== '' && name.toLowerCase() !== 'others';
+      })
       .map((r) => ({
-        name: String(r[key] ?? 'unknown'),
+        name: String(r[key]),
         pageviews: metric(r, 'pageviews', 'count'),
         visitors: metric(r, 'visitors'),
       }))
@@ -176,12 +249,23 @@ Deno.serve(async (req: Request) => {
       count: metric(r, 'count'),
       visitors: metric(r, 'visitors'),
     }))
-    .filter((e) => e.count > 0 || e.visitors > 0)
+    .map((e) => ({ name: e.name, count: e.count }))
+    .filter((e) => e.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+  const featureUsage = (featureRows ?? [])
+    .map((r) => ({
+      name: String(r.eventData ?? 'unknown'),
+      count: metric(r, 'count'),
+      visitors: metric(r, 'visitors'),
+    }))
+    .map((e) => ({ name: e.name, count: e.count }))
+    .filter((e) => e.count > 0)
     .sort((a, b) => b.count - a.count);
 
   return json({
     configured: true,
-    windowDays: WINDOW_DAYS,
+    windowDays: rangeDays,
     totals: {
       pageviews,
       visitors,
@@ -190,9 +274,15 @@ Deno.serve(async (req: Request) => {
     daily: [...daily.entries()]
       .map(([date, v]) => ({ date, ...v }))
       .sort((a, b) => a.date.localeCompare(b.date)),
-    topPages: dimension(pageRows, 'requestPath'),
+    windows: { day: dayCount, week: weekCount, month: monthCount },
+    hourly,
+    topPages: dimension(pathRows, 'requestPath'),
     countries: dimension(countryRows, 'country'),
     devices: dimension(deviceRows, 'deviceType'),
+    browsers: dimension(browserRows, 'browserName'),
+    os: dimension(osRows, 'osName'),
+    referrers: dimension(referrerRows, 'referrerHostname'),
     customEvents,
+    featureUsage,
   });
 });

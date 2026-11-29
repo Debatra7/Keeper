@@ -15,6 +15,7 @@ import {
   Globe,
   History,
   Image as ImageIcon,
+  Info,
   LayoutDashboard,
   List,
   Monitor,
@@ -56,6 +57,7 @@ import {
 } from '../services/theme';
 import { BackgroundImagePicker } from './BackgroundImagePicker';
 import { ManualPanel } from './ManualPanel';
+import { AboutPanel } from './AboutPanel';
 import {
   regionPrefsFromSettings,
   setRegionPrefs,
@@ -65,7 +67,7 @@ import { factoryReset, type ResetScope } from '../services/reset';
 import { useGsapEnter } from '../../../shared/hooks/useGsap';
 
 export type SettingsSection =
-  'appearance' | 'collections' | 'profile' | 'data' | 'widgets' | 'help';
+  'appearance' | 'collections' | 'profile' | 'data' | 'widgets' | 'help' | 'about';
 type Section = SettingsSection;
 type DataTool = 'sync' | 'checkpoints' | 'transfer' | 'activity' | 'account';
 type WidgetSub = WidgetSettingsKind;
@@ -166,6 +168,7 @@ const NAV: { key: Section; label: string; icon: LucideIcon }[] = [
   { key: 'widgets', label: 'Widgets', icon: LayoutDashboard },
   { key: 'data', label: 'Data', icon: Database },
   { key: 'help', label: 'Guide', icon: BookOpen },
+  { key: 'about', label: 'About', icon: Info },
 ];
 
 const SUBS: Record<Section, { key: string; label: string; icon: LucideIcon }[]> = {
@@ -187,6 +190,7 @@ const SUBS: Record<Section, { key: string; label: string; icon: LucideIcon }[]> 
   ],
   data: [...DATA_TOOLS, { key: 'account', label: 'Account', icon: User }],
   help: [],
+  about: [],
 };
 
 const HEADINGS: Record<Section, { eyebrow: string; title: string; blurb: string }> = {
@@ -220,6 +224,11 @@ const HEADINGS: Record<Section, { eyebrow: string; title: string; blurb: string 
     title: 'Guide',
     blurb: 'A plain-language tour of everything Keeper can do.',
   },
+  about: {
+    eyebrow: 'KEEPER',
+    title: 'About',
+    blurb: 'App info, version, and credits.',
+  },
 };
 
 export function SettingsPanel({
@@ -249,6 +258,7 @@ export function SettingsPanel({
     widgets: initialSection === 'widgets',
     data: initialSection === 'data',
     help: false,
+    about: false,
   });
   const [subs, setSubs] = useState<Record<Section, string | null>>({
     profile: null,
@@ -257,6 +267,7 @@ export function SettingsPanel({
     widgets: null,
     data: null,
     help: null,
+    about: null,
   });
   const settings = useLiveQuery(async () => {
     const s = await db.settings.get('self');
@@ -460,6 +471,7 @@ export function SettingsPanel({
     section === 'collections' ||
     section === 'widgets' ||
     section === 'help' ||
+    section === 'about' ||
     themesActive;
 
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -624,6 +636,7 @@ export function SettingsPanel({
 
   const panelContent = (() => {
     if (section === 'help') return <ManualPanel />;
+    if (section === 'about') return <AboutPanel onOpenGuide={() => setSection('help')} />;
     if (section === 'data') {
       switch (activeSub) {
         case 'sync':

@@ -1,3 +1,6 @@
+// UI view-models for the collection strip / site cards — deliberately
+// separate from the canonical domain entities in ./domain (different field
+// names and a nested `sites` list shaped for rendering, not persistence).
 export type Site = { id: string; name: string; url: string };
 export type Collection = {
   id: string;

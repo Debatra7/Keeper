@@ -5,6 +5,7 @@ import {
   onSyncState,
   type MutationActivity,
 } from '../../infrastructure/sync-engine/engine';
+import { track } from '../analytics/service';
 
 // Activity history (spec §15): user-visible events, distinct from the sync
 // change log. Minimized payloads; never stores bookmark contents/URLs.
@@ -116,6 +117,7 @@ async function logSyncFailureThrottled(message: string) {
   const now = Date.now();
   if (now - lastSyncFailureAt < 10 * 60_000) return;
   lastSyncFailureAt = now;
+  void track('sync_error', { source: 'sync', message: message.slice(0, 200) });
   await logActivity('sync_failed', `Sync failed: ${message.slice(0, 300)}`);
 }
 

@@ -45,13 +45,16 @@ JSONB key/value rows.
 
 ## Later migrations
 
-| Migration                                       | Purpose                                       |
-| ----------------------------------------------- | --------------------------------------------- |
-| `20261127130000_reset_public_schema`            | Drops the V1 public schema before V2 creation |
-| `20261128000000_keeper_v2_schema`               | Canonical V2 schema, RLS, seeds, RPCs         |
-| `20261129000000_keeper_user_settings_sanitize`  | Trigger sanitizing invalid settings values    |
-| `20261129010000_keeper_checkpoint_limit_delete` | 10-checkpoint retention cap + delete RPC      |
-| `20261129020000_keeper_settings_region`         | Region/l10n settings field                    |
+| Migration                                             | Purpose                                       |
+| ----------------------------------------------------- | --------------------------------------------- |
+| `20261127130000_reset_public_schema`                  | Drops the V1 public schema before V2 creation |
+| `20261128000000_keeper_v2_schema`                     | Canonical V2 schema, RLS, seeds, RPCs         |
+| `20261129000000_keeper_user_settings_sanitize`        | Trigger sanitizing invalid settings values    |
+| `20261129010000_keeper_checkpoint_limit_delete`       | 10-checkpoint retention cap + delete RPC      |
+| `20261129020000_keeper_settings_region`               | Region/l10n settings field                    |
+| `20261129030000_keeper_ui_size_xlarge`                | Adds `xlarge` UI size option                  |
+| `20261129040000_keeper_user_settings_sanitize_xlarge` | Extends settings sanitize trigger to `xlarge` |
+| `20261129050000_keeper_device_control`                | Device registration limits + restore RPC      |
 
 ## Migration workflow
 

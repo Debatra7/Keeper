@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable';
-import type { Collection } from './types';
+import type { Collection } from '../types/ui';
 import { CollectionTab } from '../../features/collections/components/CollectionTab';
 import { SyncStatusBadge } from './SyncStatusBadge';
 import { useGsapEnter } from '../hooks/useGsap';

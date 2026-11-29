@@ -129,7 +129,11 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
         'success',
         `Imported: ${res.bookmarks} bookmarks, ${res.collections} collections, ${res.widgets} widgets`
       );
-      void track('import_completed', { kind: manifest.kind, bookmarks: res.bookmarks });
+      void track('import_completed', {
+        kind: manifest.kind,
+        bookmarks: res.bookmarks,
+        feature: 'import',
+      });
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'import failed');
     } finally {
@@ -195,7 +199,11 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
       setHtmlPreview(null);
       setHtmlFile(null);
       toast('success', `Imported ${res.bookmarks} bookmarks into ${res.collections} collections`);
-      void track('import_completed', { kind: 'browser_html', bookmarks: res.bookmarks });
+      void track('import_completed', {
+        kind: 'browser_html',
+        bookmarks: res.bookmarks,
+        feature: 'import',
+      });
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'import failed');
     } finally {

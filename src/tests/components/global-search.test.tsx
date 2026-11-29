@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useState } from 'react';
 import { GlobalSearch } from '../../shared/components/GlobalSearch';
-import type { Site } from '../../shared/components/types';
+import type { Site } from '../../shared/types/ui';
 
 const sites: (Site & { collection: string })[] = [
   { id: '1', name: 'GitHub', url: 'https://github.com', collection: 'Dev' },

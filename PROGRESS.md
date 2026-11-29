@@ -125,6 +125,13 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
   dashboard done via `admin-analytics` edge function (see latest work);
   flags/entitlements writes still need a privileged edge function
   (spec §21.22)
+- [x] Admin analytics: "Users online" presence card (distinct
+      `keeper_devices.user_id` with `last_seen_at` in the last 10 min — clients
+      re-register their device on every ~60s sync) and daily/weekly/monthly
+      traffic rollups (unique actors, registered actors, events per 24h/7d/30d
+      window) in the in-app tab; Vercel tab gained matching traffic windows via
+      `visits/count` for 1d/7d/30d. Requires redeploying `admin-analytics` and
+      `admin-vercel-analytics` edge functions
 - [ ] Subscription integration (spec: future, not activated)
 
 ## Cross-cutting
@@ -610,6 +617,63 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       Card, Badge, Table, Tabs on @radix-ui/react-tabs, Progress on
       @radix-ui/react-progress, `cn()` util) themed to existing CSS vars;
       admin dashboard tabs, ADMIN badge, and analytics tables/charts use them
+
+## Admin analytics expansion + chart kit (latest work)
+
+- [x] Dependency-free shadcn-style chart kit in
+      `features/admin/components/admin-analytics/charts.tsx` (line/area with
+      gradients + hover crosshair tooltip, horizontal bar list, donut with
+      legend, sparkline, hourly profile, segmented control) plus shared
+      `StatCard`/`ChartCard`/`RankBars`/`MetricTable` in `shared.tsx`; admin
+      panel split into `InAppAnalytics.tsx` / `VercelAnalyticsView.tsx`
+- [x] `admin-analytics` edge function now returns per-day active actors,
+      events, new actors, per-event and per-feature counts, daily auth
+      signups, platform/app-version tables (users, returning share, last
+      seen) and signup-provider breakdown
+- [x] `admin-vercel-analytics` edge function adds hourly pageview/visitor
+      profile, browsers, OS, referrers and `eventData/feature` usage; failed
+      optional queries degrade to empty sections instead of erroring
+- [x] Client analytics `track()` now mirrors every allowlisted event to
+      Vercel Web Analytics (`@vercel/analytics` `track`, flattened primitive
+      properties); instrumented `app_open` (once per tab session),
+      `login_completed`, `widget_<type>` feature use and throttled
+      `sync_error`
+- [x] Verified: `deno check` on both edge functions, `tsc`, oxlint, prettier,
+      vitest (201 tests) and `vite build`; both functions deployed to the
+      linked Keeper project
+- [x] Analytics range selector: `AdminAnalyticsPanel` header has a range
+      dropdown (24h / 7d / 30d / 90d / lifetime, default 30d) passed as
+      `{ days }` to both edge functions — all event aggregates, signups and
+      charts filter to the range while `registeredUsers` stays lifetime and
+      the Traffic card keeps fixed 24h/7d/30d windows (fetch window widened
+      to ≥30d so they stay accurate); Vercel `since` follows the range
+      (lifetime = all time). "Total users" card hint shows active users +
+      signups in range. Fixed `TabsList` double border in `ui/tabs.tsx`
+      (removed list `border-b` that sat under the trigger underline)
+
+## Repo hygiene & architecture audit (latest work)
+
+- [x] Moved UI view-model types out of `shared/components/types.ts` →
+      `shared/types/ui.ts` (they shadowed the canonical domain `Collection`
+      type); updated all importers + clarifying comment
+- [x] Added `ErrorBoundary` (`shared/components/`) wrapping the app in
+      `main.tsx` — render crashes now show a styled fallback instead of a
+      blank page
+- [x] Lazy-loaded `AdminPage` via `React.lazy` + `Suspense` — admin bundle
+      split into its own chunk (main bundle ~1015→928 kB gzip ~302→278 kB)
+- [x] Removed unused eslint toolchain devDeps (eslint, @eslint/js,
+      eslint-plugin-react-hooks, typescript-eslint — repo lints with oxlint);
+      120 packages dropped, `npm audit` clean
+- [x] Relocated stray `dummy-import.json` fixture → `src/tests/fixtures/`;
+      deleted accidental `nul` file; cleaned `.prettierignore` (`settings.png`
+      entry) and documented `VITE_SUPABASE_ANON_KEY` fallback in
+      `.env.example`
+- [x] Verified: prettier, oxlint, tsc, 201 vitest tests, vite build all pass
+- [ ] Noted, not changed: `index.html` eagerly loads 15 Google Fonts
+      (render-blocking; admin font sync already handles fonts dynamically);
+      `App.tsx` is ~1.9k lines (candidate for future decomposition);
+      `supabase/config.jsonc` is nonstandard (CLI expects `config.toml`);
+      `scripts/` is empty
 
 ## Settings user manual (latest work)
 

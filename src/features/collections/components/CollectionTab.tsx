@@ -1,6 +1,6 @@
 import { CSS } from '@dnd-kit/utilities';
 import { useSortable } from '@dnd-kit/sortable';
-import type { Collection } from '../../../shared/components/types';
+import type { Collection } from '../../../shared/types/ui';
 
 export function CollectionTab({
   collection,

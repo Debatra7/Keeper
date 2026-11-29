@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
   BringToFront,
@@ -44,7 +44,7 @@ import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { CollectionGrid, SiteDragPreview } from '../features/collections/components/CollectionGrid';
 import { Topbar } from '../shared/components/Topbar';
-import type { Collection, Site } from '../shared/components/types';
+import type { Collection, Site } from '../shared/types/ui';
 import { GlobalSearch } from '../shared/components/GlobalSearch';
 import { SettingsPanel, type SettingsSection } from '../features/settings/components/SettingsPanel';
 import { useKeyboardShortcuts, type ShortcutAction } from '../shared/hooks/useKeyboardShortcuts';
@@ -61,7 +61,11 @@ import { ToastProvider, useToast } from '../shared/components/Toast';
 import { ConfirmProvider, useConfirm } from '../shared/components/ConfirmDialog';
 import { MergeDialog } from '../features/merge/components/MergeDialog';
 import { OnboardingModal } from '../shared/components/OnboardingModal';
-import { AdminPage } from '../features/admin/components/AdminPage';
+// The admin dashboard is a separate surface — lazy-load it so its charts and
+// settings code stay out of the main bundle for regular visitors.
+const AdminPage = lazy(() =>
+  import('../features/admin/components/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
 import { applySiteConfigToDocument, useSiteConfig } from '../features/admin/service';
 import {
   ContextMenuProvider,
@@ -94,6 +98,8 @@ import { CollectionModal } from '../features/collections/components/CollectionMo
 import { SiteModal } from '../features/collections/components/SiteModal';
 import type { WidgetRect } from '../features/widgets/components/DashboardWidgets';
 import { kvGet, kvSet } from '../infrastructure/local-store/db';
+import { track } from '../features/analytics/service';
+import { trackFeature } from '../features/analytics/features';
 import { ensureHttpUrl, isHttpUrl, systemAccentColor } from '../shared/utilities/core';
 
 const menuItem = (
@@ -144,6 +150,17 @@ function CollectionStripMeasure({ page }: { page: number }) {
 
 function App() {
   const { mode, user } = useAuth();
+
+  // One app_open per browser tab session (StrictMode double-mounts in dev).
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('keeper_app_open_tracked')) return;
+      sessionStorage.setItem('keeper_app_open_tracked', '1');
+    } catch {
+      // storage unavailable — still track once per mount
+    }
+    void track('app_open', { source: 'web' });
+  }, []);
   useWorkspace();
 
   // UI State
@@ -186,6 +203,13 @@ function App() {
   useEffect(() => {
     if (mode === 'authenticated') setAuthModalOpen(false);
   }, [mode]);
+
+  const authPromptTracked = useRef(false);
+  useEffect(() => {
+    if (!authModalOpen || mode === 'authenticated' || authPromptTracked.current) return;
+    authPromptTracked.current = true;
+    void track('login_prompt_shown', { source: 'web' });
+  }, [authModalOpen, mode]);
   const viewRef = useRef<HTMLElement | null>(null);
   const widgetPickerRef = useRef<HTMLDivElement | null>(null);
   useGsapEnter(viewRef, [active], { y: 10, duration: 0.3 });
@@ -286,6 +310,7 @@ function App() {
           case 'settings':
             if (modal === 'settings') void requestCloseModal();
             else {
+              trackFeature('open_settings');
               setSettingsSection('appearance');
               setModal('settings');
             }
@@ -448,6 +473,10 @@ function App() {
     }
   }, [collectionPageCount, collectionPageIndex]);
 
+  useEffect(() => {
+    if (active) trackFeature('open_collection');
+  }, [active]);
+
   const current = collections.find((c) => c.id === active);
   const allSites = collections.flatMap((c) => c.sites.map((s) => ({ ...s, collection: c.name })));
 
@@ -559,6 +588,7 @@ function App() {
       y: 100,
       ...defaultWidgetSize(type),
     });
+    trackFeature(`widget_${type}`);
     setWidgetPickerOpen(false);
   };
 
@@ -1858,20 +1888,28 @@ export default function AppRoot() {
     return (
       <ConfirmProvider>
         <ToastProvider>
-          <AdminPage
-            onExit={() => {
-              setAdminOpen(false);
-              if (window.location.pathname.startsWith('/admin')) {
-                window.history.pushState({}, '', '/');
-              } else if (window.location.hash.startsWith('#/admin')) {
-                window.location.hash = '';
-              } else {
-                const url = new URL(window.location.href);
-                url.searchParams.delete('view');
-                window.history.replaceState({}, '', url);
-              }
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="grid min-h-screen place-items-center text-[var(--muted)]">
+                Loading admin…
+              </div>
+            }
+          >
+            <AdminPage
+              onExit={() => {
+                setAdminOpen(false);
+                if (window.location.pathname.startsWith('/admin')) {
+                  window.history.pushState({}, '', '/');
+                } else if (window.location.hash.startsWith('#/admin')) {
+                  window.location.hash = '';
+                } else {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('view');
+                  window.history.replaceState({}, '', url);
+                }
+              }}
+            />
+          </Suspense>
         </ToastProvider>
       </ConfirmProvider>
     );

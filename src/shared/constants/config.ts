@@ -1,7 +1,7 @@
 // Centralized client-side defaults. Server-side entitlements/flags remain
 // authoritative; these are UX defaults and anonymous-mode policy (spec §2, §16).
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '1.0.0';
 export const SYNC_CURSOR_KEY = 'syncCursor';
 export const DEVICE_ID_KEY = 'deviceId';
 export const DEVICE_INSTALL_ID_KEY = 'deviceInstallId';

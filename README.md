@@ -20,16 +20,24 @@ A local-first browser dashboard for collections of website shortcuts with offlin
   dependabot.yml                Automated weekly dependency maintenance
 src/
   main.tsx                      React entry point
+  app/App.tsx                   App shell: topbar, dashboard, overlays, providers
+  features/                     One folder per feature (auth, workspace,
+                                collections, bookmarks, widgets, lists, themes,
+                                assets, import-export, sync, checkpoints,
+                                analytics, notifications, settings,
+                                entitlements, admin, merge, activity)
+  shared/                       Design-system components, hooks, types,
+                                utilities, validation, constants
+  infrastructure/
+    supabase/                   Supabase client initialization
+    local-store/                Dexie (IndexedDB) store + write bridge
+    sync-engine/                Offline-first CDC sync engine, outbox,
+                                and conflict resolver
   styles/tailwind.css           Tailwind theme and utilities
-  app/App.tsx                   App state and screen composition
-  features/
-    collections/                Collection model, navigation, grid, and cards
-    settings/                   Preferences model and appearance settings
-  lib/
-    sync/                       Offline-first CDC sync engine, outbox, and conflict resolver
-    supabase.ts                 Supabase client initialization & auth listeners
 supabase/
   migrations/                   PostgreSQL schemas, RPCs, and RLS policies
+  functions/                    Edge functions (admin-auth,
+                                admin-favicon-upload, admin-site-config)
 ```
 
 ## Development & Scripts
@@ -52,8 +60,13 @@ npm run format:check
 npm run lint
 npm run lint:fix
 
-# Run automated unit test suite (CDC sync, LWW, 3-way merge, checkpoints)
+# Run automated test suite (Vitest + Testing Library: unit, component,
+# feature, and infrastructure tests)
 npm test
+
+# Watch mode / coverage
+npm run test:watch
+npm run test:coverage
 
 # Build production bundle (runs typecheck + vite build)
 npm run build
@@ -74,7 +87,7 @@ The project includes an enterprise-grade CI/CD pipeline powered by **GitHub Acti
 Runs on every push to `main` and all Pull Requests targeting `main`:
 
 - **Code Quality**: Prettier formatting validation and Oxlint static analysis.
-- **Verification**: Strict TypeScript typechecking (`tsc --noEmit`) and automated sync engine test suite.
+- **Verification**: Strict TypeScript typechecking (`tsc --noEmit`) and the Vitest test suite.
 - **Database Verification**: Validates naming convention (`YYYYMMDDHHMMSS_name.sql`) and SQL file integrity for all Supabase migrations.
 - **Production Build**: Compiles optimized production bundle and stores build artifacts.
 

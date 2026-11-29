@@ -2,11 +2,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
+  vercelTrack: vi.fn(),
   insert: vi.fn(),
   updateEq: vi.fn(),
   selectLimit: vi.fn(),
   getUser: vi.fn(),
 }));
+
+vi.mock('@vercel/analytics', () => ({ track: mocks.vercelTrack }));
 
 vi.mock('../../infrastructure/supabase/client', () => ({
   isSupabaseConfigured: true,
@@ -57,6 +60,7 @@ const flushMicrotasks = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(async () => {
   await Promise.all(TABLES.map((t) => t.clear()));
+  mocks.vercelTrack.mockClear();
   for (const m of [mocks.rpc, mocks.insert, mocks.updateEq, mocks.selectLimit, mocks.getUser]) {
     m.mockReset();
   }
@@ -239,6 +243,16 @@ describe('analytics service', () => {
     expect(events[0].anonymous_id).toBe(events[1].anonymous_id);
     // persisted for future sessions
     expect(await kvGet('anonAnalyticsId')).toBe(events[0].anonymous_id);
+  });
+
+  it('mirrors events to Vercel analytics with flattened primitive properties', async () => {
+    await track('feature_used', { feature: 'widgets', nested: { a: 1 } });
+    expect(mocks.vercelTrack).toHaveBeenCalledWith(
+      'feature_used',
+      expect.objectContaining({ feature: 'widgets', app_version: expect.any(String) })
+    );
+    const props = mocks.vercelTrack.mock.calls[0][1] as Record<string, unknown>;
+    expect(typeof props.nested).toBe('string');
   });
 
   it('drops the batch silently when the RPC fails', async () => {

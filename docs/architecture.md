@@ -11,8 +11,8 @@
 - **Supabase** — Postgres + Auth + Storage (`keeper-assets` bucket) + RPCs.
 - **dnd-kit** — drag-and-drop for the widget board and collection/site
   reordering. **zod** — validation schemas. **lucide-react** — icons.
-- **node:test** — unit tests in `src/tests/core.test.ts` run via
-  `scripts/test.mjs`.
+- **Vitest + Testing Library** — unit/component/feature/infrastructure
+  tests in `src/tests/` (jsdom + fake-indexeddb environment).
 
 ## Local-first model
 
