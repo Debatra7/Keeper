@@ -3,11 +3,11 @@
   "kind": "workspace",
   "exported_at": "2026-11-28T05:50:45.150Z",
   "app_version": "dummy",
-  "collections": [
+  "categories": [
     {
       "id": "col-1",
       "name": "Dev Tools",
-      "description": "Dummy collection Dev Tools",
+      "description": "Dummy category Dev Tools",
       "color": "#d78704",
       "sort_order": 0,
       "is_pinned": true
@@ -15,7 +15,7 @@
     {
       "id": "col-2",
       "name": "Design",
-      "description": "Dummy collection Design",
+      "description": "Dummy category Design",
       "color": "#a25112",
       "sort_order": 1,
       "is_pinned": false
@@ -23,7 +23,7 @@
     {
       "id": "col-3",
       "name": "News",
-      "description": "Dummy collection News",
+      "description": "Dummy category News",
       "color": "#030e9e",
       "sort_order": 2,
       "is_pinned": false
@@ -31,7 +31,7 @@
     {
       "id": "col-4",
       "name": "Docs",
-      "description": "Dummy collection Docs",
+      "description": "Dummy category Docs",
       "color": "#8fd55b",
       "sort_order": 3,
       "is_pinned": false
@@ -39,7 +39,7 @@
     {
       "id": "col-5",
       "name": "Social",
-      "description": "Dummy collection Social",
+      "description": "Dummy category Social",
       "color": "#8b8161",
       "sort_order": 4,
       "is_pinned": false
@@ -47,7 +47,7 @@
     {
       "id": "col-6",
       "name": "DevOps",
-      "description": "Dummy collection DevOps",
+      "description": "Dummy category DevOps",
       "color": "#94ae20",
       "sort_order": 5,
       "is_pinned": false
@@ -55,7 +55,7 @@
     {
       "id": "col-7",
       "name": "Learning",
-      "description": "Dummy collection Learning",
+      "description": "Dummy category Learning",
       "color": "#3f1614",
       "sort_order": 6,
       "is_pinned": false
@@ -63,7 +63,7 @@
     {
       "id": "col-8",
       "name": "Entertainment",
-      "description": "Dummy collection Entertainment",
+      "description": "Dummy category Entertainment",
       "color": "#2b660a",
       "sort_order": 7,
       "is_pinned": false
@@ -71,7 +71,7 @@
     {
       "id": "col-9",
       "name": "Shopping",
-      "description": "Dummy collection Shopping",
+      "description": "Dummy category Shopping",
       "color": "#c9767a",
       "sort_order": 8,
       "is_pinned": false
@@ -79,7 +79,7 @@
     {
       "id": "col-10",
       "name": "Personal",
-      "description": "Dummy collection Personal",
+      "description": "Dummy category Personal",
       "color": "#1983eb",
       "sort_order": 9,
       "is_pinned": false
@@ -770,595 +770,595 @@
   "memberships": [
     {
       "id": "mem-1",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-1",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-2",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-2",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-3",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-3",
       "sort_order": 2,
       "is_pinned": false
     },
     {
       "id": "mem-4",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-4",
       "sort_order": 3,
       "is_pinned": false
     },
     {
       "id": "mem-5",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-5",
       "sort_order": 4,
       "is_pinned": false
     },
     {
       "id": "mem-6",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-6",
       "sort_order": 5,
       "is_pinned": false
     },
     {
       "id": "mem-7",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-7",
       "sort_order": 6,
       "is_pinned": false
     },
     {
       "id": "mem-8",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-8",
       "sort_order": 7,
       "is_pinned": false
     },
     {
       "id": "mem-9",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-9",
       "sort_order": 8,
       "is_pinned": false
     },
     {
       "id": "mem-10",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-10",
       "sort_order": 9,
       "is_pinned": false
     },
     {
       "id": "mem-11",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-11",
       "sort_order": 10,
       "is_pinned": false
     },
     {
       "id": "mem-12",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-12",
       "sort_order": 11,
       "is_pinned": false
     },
     {
       "id": "mem-13",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-13",
       "sort_order": 12,
       "is_pinned": false
     },
     {
       "id": "mem-14",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-14",
       "sort_order": 13,
       "is_pinned": false
     },
     {
       "id": "mem-15",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-15",
       "sort_order": 14,
       "is_pinned": false
     },
     {
       "id": "mem-16",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-16",
       "sort_order": 15,
       "is_pinned": false
     },
     {
       "id": "mem-17",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-17",
       "sort_order": 16,
       "is_pinned": false
     },
     {
       "id": "mem-18",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-18",
       "sort_order": 17,
       "is_pinned": false
     },
     {
       "id": "mem-19",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-19",
       "sort_order": 18,
       "is_pinned": false
     },
     {
       "id": "mem-20",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-20",
       "sort_order": 19,
       "is_pinned": false
     },
     {
       "id": "mem-21",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-21",
       "sort_order": 20,
       "is_pinned": false
     },
     {
       "id": "mem-22",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-22",
       "sort_order": 21,
       "is_pinned": false
     },
     {
       "id": "mem-23",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-23",
       "sort_order": 22,
       "is_pinned": false
     },
     {
       "id": "mem-24",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-24",
       "sort_order": 23,
       "is_pinned": false
     },
     {
       "id": "mem-25",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-25",
       "sort_order": 24,
       "is_pinned": false
     },
     {
       "id": "mem-26",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-26",
       "sort_order": 25,
       "is_pinned": false
     },
     {
       "id": "mem-27",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-27",
       "sort_order": 26,
       "is_pinned": false
     },
     {
       "id": "mem-28",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-28",
       "sort_order": 27,
       "is_pinned": false
     },
     {
       "id": "mem-29",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-29",
       "sort_order": 28,
       "is_pinned": false
     },
     {
       "id": "mem-30",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-30",
       "sort_order": 29,
       "is_pinned": false
     },
     {
       "id": "mem-31",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-31",
       "sort_order": 30,
       "is_pinned": false
     },
     {
       "id": "mem-32",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-32",
       "sort_order": 31,
       "is_pinned": false
     },
     {
       "id": "mem-33",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-33",
       "sort_order": 32,
       "is_pinned": false
     },
     {
       "id": "mem-34",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-34",
       "sort_order": 33,
       "is_pinned": false
     },
     {
       "id": "mem-35",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-35",
       "sort_order": 34,
       "is_pinned": false
     },
     {
       "id": "mem-36",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-36",
       "sort_order": 35,
       "is_pinned": false
     },
     {
       "id": "mem-37",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-37",
       "sort_order": 36,
       "is_pinned": false
     },
     {
       "id": "mem-38",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-38",
       "sort_order": 37,
       "is_pinned": false
     },
     {
       "id": "mem-39",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-39",
       "sort_order": 38,
       "is_pinned": false
     },
     {
       "id": "mem-40",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-40",
       "sort_order": 39,
       "is_pinned": false
     },
     {
       "id": "mem-41",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-41",
       "sort_order": 40,
       "is_pinned": false
     },
     {
       "id": "mem-42",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-42",
       "sort_order": 41,
       "is_pinned": false
     },
     {
       "id": "mem-43",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-43",
       "sort_order": 42,
       "is_pinned": false
     },
     {
       "id": "mem-44",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-44",
       "sort_order": 43,
       "is_pinned": false
     },
     {
       "id": "mem-45",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-45",
       "sort_order": 44,
       "is_pinned": false
     },
     {
       "id": "mem-46",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-46",
       "sort_order": 45,
       "is_pinned": false
     },
     {
       "id": "mem-47",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-47",
       "sort_order": 46,
       "is_pinned": false
     },
     {
       "id": "mem-48",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-48",
       "sort_order": 47,
       "is_pinned": false
     },
     {
       "id": "mem-49",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-49",
       "sort_order": 48,
       "is_pinned": false
     },
     {
       "id": "mem-50",
-      "collection_id": "col-1",
+      "category_id": "col-1",
       "bookmark_id": "bm-50",
       "sort_order": 49,
       "is_pinned": false
     },
     {
       "id": "mem-51",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-51",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-52",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-52",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-53",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-53",
       "sort_order": 2,
       "is_pinned": false
     },
     {
       "id": "mem-54",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-54",
       "sort_order": 3,
       "is_pinned": false
     },
     {
       "id": "mem-55",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-55",
       "sort_order": 4,
       "is_pinned": false
     },
     {
       "id": "mem-56",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-56",
       "sort_order": 5,
       "is_pinned": false
     },
     {
       "id": "mem-57",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-57",
       "sort_order": 6,
       "is_pinned": false
     },
     {
       "id": "mem-58",
-      "collection_id": "col-2",
+      "category_id": "col-2",
       "bookmark_id": "bm-58",
       "sort_order": 7,
       "is_pinned": false
     },
     {
       "id": "mem-59",
-      "collection_id": "col-3",
+      "category_id": "col-3",
       "bookmark_id": "bm-59",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-60",
-      "collection_id": "col-3",
+      "category_id": "col-3",
       "bookmark_id": "bm-60",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-61",
-      "collection_id": "col-3",
+      "category_id": "col-3",
       "bookmark_id": "bm-61",
       "sort_order": 2,
       "is_pinned": false
     },
     {
       "id": "mem-62",
-      "collection_id": "col-3",
+      "category_id": "col-3",
       "bookmark_id": "bm-62",
       "sort_order": 3,
       "is_pinned": false
     },
     {
       "id": "mem-63",
-      "collection_id": "col-3",
+      "category_id": "col-3",
       "bookmark_id": "bm-63",
       "sort_order": 4,
       "is_pinned": false
     },
     {
       "id": "mem-64",
-      "collection_id": "col-3",
+      "category_id": "col-3",
       "bookmark_id": "bm-64",
       "sort_order": 5,
       "is_pinned": false
     },
     {
       "id": "mem-65",
-      "collection_id": "col-4",
+      "category_id": "col-4",
       "bookmark_id": "bm-65",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-66",
-      "collection_id": "col-4",
+      "category_id": "col-4",
       "bookmark_id": "bm-66",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-67",
-      "collection_id": "col-4",
+      "category_id": "col-4",
       "bookmark_id": "bm-67",
       "sort_order": 2,
       "is_pinned": false
     },
     {
       "id": "mem-68",
-      "collection_id": "col-4",
+      "category_id": "col-4",
       "bookmark_id": "bm-68",
       "sort_order": 3,
       "is_pinned": false
     },
     {
       "id": "mem-69",
-      "collection_id": "col-4",
+      "category_id": "col-4",
       "bookmark_id": "bm-69",
       "sort_order": 4,
       "is_pinned": false
     },
     {
       "id": "mem-70",
-      "collection_id": "col-5",
+      "category_id": "col-5",
       "bookmark_id": "bm-70",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-71",
-      "collection_id": "col-5",
+      "category_id": "col-5",
       "bookmark_id": "bm-71",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-72",
-      "collection_id": "col-5",
+      "category_id": "col-5",
       "bookmark_id": "bm-72",
       "sort_order": 2,
       "is_pinned": false
     },
     {
       "id": "mem-73",
-      "collection_id": "col-5",
+      "category_id": "col-5",
       "bookmark_id": "bm-73",
       "sort_order": 3,
       "is_pinned": false
     },
     {
       "id": "mem-74",
-      "collection_id": "col-6",
+      "category_id": "col-6",
       "bookmark_id": "bm-74",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-75",
-      "collection_id": "col-6",
+      "category_id": "col-6",
       "bookmark_id": "bm-75",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-76",
-      "collection_id": "col-6",
+      "category_id": "col-6",
       "bookmark_id": "bm-76",
       "sort_order": 2,
       "is_pinned": false
     },
     {
       "id": "mem-77",
-      "collection_id": "col-7",
+      "category_id": "col-7",
       "bookmark_id": "bm-77",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-78",
-      "collection_id": "col-7",
+      "category_id": "col-7",
       "bookmark_id": "bm-78",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-79",
-      "collection_id": "col-7",
+      "category_id": "col-7",
       "bookmark_id": "bm-79",
       "sort_order": 2,
       "is_pinned": false
     },
     {
       "id": "mem-80",
-      "collection_id": "col-8",
+      "category_id": "col-8",
       "bookmark_id": "bm-80",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-81",
-      "collection_id": "col-8",
+      "category_id": "col-8",
       "bookmark_id": "bm-81",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-82",
-      "collection_id": "col-9",
+      "category_id": "col-9",
       "bookmark_id": "bm-82",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-83",
-      "collection_id": "col-9",
+      "category_id": "col-9",
       "bookmark_id": "bm-83",
       "sort_order": 1,
       "is_pinned": false
     },
     {
       "id": "mem-84",
-      "collection_id": "col-10",
+      "category_id": "col-10",
       "bookmark_id": "bm-84",
       "sort_order": 0,
       "is_pinned": true
     },
     {
       "id": "mem-85",
-      "collection_id": "col-10",
+      "category_id": "col-10",
       "bookmark_id": "bm-85",
       "sort_order": 1,
       "is_pinned": false

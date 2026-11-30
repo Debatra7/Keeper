@@ -34,7 +34,7 @@ import {
 import type { EntityType, PendingMutation } from '../../shared/types/domain';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -107,10 +107,10 @@ describe('queueMutation', () => {
   it('emits mutation activity unless muted', async () => {
     const seen: string[] = [];
     const off = onMutationActivity((e) => seen.push(`${e.entityType}:${e.op}`));
-    await queueMutation(mut('collection', 'c1', {}, 'insert'));
+    await queueMutation(mut('category', 'c1', {}, 'insert'));
     await withoutMutationActivity(() => queueMutation(mut('theme', 't1', {}, 'insert')));
     off();
-    expect(seen).toEqual(['collection:insert']);
+    expect(seen).toEqual(['category:insert']);
   });
 });
 
@@ -229,7 +229,7 @@ describe('pullChanges', () => {
         },
         {
           cursor: 15,
-          entity_type: 'collection',
+          entity_type: 'category',
           entity_id: 'remote-col',
           operation: 'insert',
           data: { name: 'Remote Col', sort_order: 3, is_pinned: true },
@@ -242,7 +242,7 @@ describe('pullChanges', () => {
     const bm = await db.bookmarks.get('remote-bm');
     expect(bm?.name).toBe('Remote');
     expect(bm?.tags).toEqual(['x']);
-    const col = await db.collections.get('remote-col');
+    const col = await db.categories.get('remote-col');
     expect(col?.isPinned).toBe(true);
     expect(col?.sortOrder).toBe(3);
   });
@@ -315,7 +315,7 @@ describe('pullChanges', () => {
           entity_type: 'membership',
           entity_id: 'bm-1',
           operation: 'upsert',
-          data: { collection_id: 'col-1', sort_order: 2, is_pinned: true },
+          data: { category_id: 'col-1', sort_order: 2, is_pinned: true },
         },
       ],
     });
@@ -360,9 +360,9 @@ describe('hydrateFromServer', () => {
   const snapshot = {
     profile: { display_name: 'Server Name', hide_email: true },
     settings: { settings_version: 4, accent_color: '#abcdef', time_format: '24' },
-    collections: [{ id: 'c1', name: 'Server Col', sort_order: 0 }],
+    categories: [{ id: 'c1', name: 'Server Col', sort_order: 0 }],
     bookmarks: [{ id: 'b1', name: 'Server BM', url: 'https://s.com', tags: ['t'] }],
-    memberships: [{ collection_id: 'c1', bookmark_id: 'b1', sort_order: 0 }],
+    memberships: [{ category_id: 'c1', bookmark_id: 'b1', sort_order: 0 }],
     widgets: [{ id: 'w1', widget_type: 'clock', x: 1, y: 2, width: 100, height: 100 }],
     lists: [{ id: 'l1', name: 'Server List' }],
     themes: [{ id: 'th1', name: 'Server Theme', theme_version: 2, theme_data: { a: 1 } }],
@@ -381,7 +381,7 @@ describe('hydrateFromServer', () => {
     await hydrateFromServer();
     expect((await db.profile.get('self'))?.displayName).toBe('Server Name');
     expect((await db.settings.get('self'))?.accentColor).toBe('#abcdef');
-    expect(await db.collections.get('c1')).toBeTruthy();
+    expect(await db.categories.get('c1')).toBeTruthy();
     expect((await db.bookmarks.get('b1'))?.tags).toEqual(['t']);
     expect(await db.memberships.get('c1:b1')).toBeTruthy();
     expect((await db.widgets.get('w1'))?.widgetType).toBe('clock');
@@ -391,7 +391,7 @@ describe('hydrateFromServer', () => {
   });
 
   it('removes local rows missing from the snapshot', async () => {
-    await db.collections.put({
+    await db.categories.put({
       id: 'stale',
       name: 'Stale',
       sortOrder: 0,
@@ -402,8 +402,8 @@ describe('hydrateFromServer', () => {
     });
     mockSnapshot(snapshot);
     await hydrateFromServer();
-    expect(await db.collections.get('stale')).toBeUndefined();
-    expect(await db.collections.get('c1')).toBeTruthy();
+    expect(await db.categories.get('stale')).toBeUndefined();
+    expect(await db.categories.get('c1')).toBeTruthy();
   });
 
   it('preserves local entities that have pending mutations', async () => {
@@ -435,7 +435,7 @@ describe('hydrateFromServer', () => {
   it('returns early on null snapshot', async () => {
     mockSnapshot(null);
     await hydrateFromServer();
-    expect(await db.collections.count()).toBe(0);
+    expect(await db.categories.count()).toBe(0);
   });
 });
 

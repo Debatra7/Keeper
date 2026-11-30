@@ -5,7 +5,7 @@ export type ID = string;
 /** Universal image reference (spec §9.1). null = no image. */
 export type ImageRef = { type: 'url'; url: string } | { type: 'upload'; asset_id: ID } | null;
 
-export interface Collection {
+export interface Category {
   id: ID;
   name: string;
   description?: string | null;
@@ -40,9 +40,9 @@ export interface Bookmark {
   deletedAt?: string | null;
 }
 
-/** Many-to-many membership; pin/order are per-collection (spec §5.3). */
+/** Many-to-many membership; pin/order are per-category (spec §5.3). */
 export interface Membership {
-  collectionId: ID;
+  categoryId: ID;
   bookmarkId: ID;
   sortOrder: number;
   isPinned: boolean;
@@ -118,6 +118,9 @@ export interface UserSettings {
   backgroundMode?: 'solid' | 'gradient' | 'image' | 'upload' | null;
   backgroundColor1?: string | null;
   backgroundColor2?: string | null;
+  /** Ordered gradient stops (2–7 hex colors) for multi-stop Blend backgrounds.
+   *  Null/absent falls back to the backgroundColor1/2 pair. */
+  backgroundColors?: string[] | null;
   backgroundImage?: ImageRef;
   fontFamily?: string | null;
   uiSize?: 'small' | 'medium' | 'large' | 'xlarge' | null;
@@ -143,7 +146,7 @@ export interface Profile {
 export type EntityType =
   | 'profile'
   | 'settings'
-  | 'collection'
+  | 'category'
   | 'bookmark'
   | 'membership'
   | 'widget'

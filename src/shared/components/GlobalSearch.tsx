@@ -5,7 +5,7 @@ import type { Site } from '../types/ui';
 import { ensureHttpUrl } from '../utilities/core';
 import { trackFeature } from '../../features/analytics/features';
 
-type SearchSite = Site & { collection: string };
+type SearchSite = Site & { category: string };
 
 type Props = {
   value: string;
@@ -41,7 +41,7 @@ export function GlobalSearch({
   const matches = query
     ? sites
         .filter((site) =>
-          `${site.name} ${site.url} ${site.collection}`.toLowerCase().includes(query.toLowerCase())
+          `${site.name} ${site.url} ${site.category}`.toLowerCase().includes(query.toLowerCase())
         )
         .slice(0, 5)
     : [];
@@ -132,7 +132,7 @@ export function GlobalSearch({
             >
               <img src={faviconFor(site.url)} />
               <span>{site.name}</span>
-              <small>{site.collection}</small>
+              <small>{site.category}</small>
             </a>
           ))}
           <button className="web-result" onClick={searchWeb}>

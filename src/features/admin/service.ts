@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../../infrastructure/supabase/client';
 import { syncGoogleFontsToDocument } from './fontUtils';
 import { INITIAL_SITE_CONFIG, type SiteConfig } from './types';
+import { sanitizeStarterWorkspace, type StarterCategory } from './starterWorkspace';
 
 // Admin site-config service (spec §21.21–21.22). Reads are public; writes go
 // through the admin-* edge functions with an HMAC session token issued by
@@ -10,6 +11,34 @@ import { INITIAL_SITE_CONFIG, type SiteConfig } from './types';
 const STORAGE_KEY = 'keeper_site_config';
 const PENDING_SYNC_KEY = 'keeper_site_config_pending_sync';
 const CONFIG_EVENT = 'keeper:site-config-updated';
+
+const GRADIENT_PRESET_MAX = 24;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const COLOR_LIST_MAX = 50;
+
+/** Sanitizes a palette-style list: lowercase hex colors, capped at 50. */
+function sanitizeHexColorList(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter((c): c is string => typeof c === 'string' && HEX_COLOR.test(c))
+    .map((c) => c.toLowerCase())
+    .slice(0, COLOR_LIST_MAX);
+}
+
+/** Sanitizes saved blend presets: each entry is 2–7 lowercase hex stops. */
+export function sanitizeGradientPresets(input: unknown): string[][] {
+  if (!Array.isArray(input)) return [];
+  const out: string[][] = [];
+  for (const raw of input.slice(0, GRADIENT_PRESET_MAX)) {
+    if (!Array.isArray(raw)) continue;
+    const stops = raw
+      .filter((c): c is string => typeof c === 'string' && HEX_COLOR.test(c))
+      .map((c) => c.toLowerCase())
+      .slice(0, 7);
+    if (stops.length >= 2) out.push(stops);
+  }
+  return out;
+}
 
 const ADMIN_TOKEN_KEY = 'keeper_admin_token';
 const ADMIN_EXPIRES_KEY = 'keeper_admin_expires_at';
@@ -52,9 +81,43 @@ export function readLocalSiteConfig(): SiteConfig {
         Array.isArray(parsed.accentPalette) && parsed.accentPalette.length
           ? parsed.accentPalette
           : INITIAL_SITE_CONFIG.accentPalette,
+      backgroundPalette: (() => {
+        const list = sanitizeHexColorList(parsed.backgroundPalette);
+        return list.length ? list : INITIAL_SITE_CONFIG.backgroundPalette;
+      })(),
+      defaultColors: (() => {
+        const stops = Array.isArray(parsed.defaultColors)
+          ? parsed.defaultColors.filter(
+              (c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
+            )
+          : [];
+        return stops.length >= 2 ? stops.slice(0, 7) : INITIAL_SITE_CONFIG.defaultColors;
+      })(),
+      starterWorkspace: Array.isArray(parsed.starterWorkspace)
+        ? sanitizeStarterWorkspace(parsed.starterWorkspace)
+        : [],
+      gradientPresets: Array.isArray(parsed.gradientPresets)
+        ? sanitizeGradientPresets(parsed.gradientPresets)
+        : INITIAL_SITE_CONFIG.gradientPresets,
     };
   } catch {
     return INITIAL_SITE_CONFIG;
+  }
+}
+
+/** The starter workspace is fetched once, then owned locally: it seeds the
+ *  user's workspace and later admin-side changes must not overwrite the
+ *  stored copy. Returns null when the cache has no starterWorkspace key yet
+ *  (never fetched), so the first remote value can populate it. */
+export function readStoredStarterWorkspace(): StarterCategory[] | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { starterWorkspace?: unknown };
+    if (!Array.isArray(parsed.starterWorkspace)) return null;
+    return sanitizeStarterWorkspace(parsed.starterWorkspace);
+  } catch {
+    return null;
   }
 }
 
@@ -84,36 +147,63 @@ function setPendingRemoteSiteConfigSync(pending: boolean) {
   }
 }
 
+export interface SiteConfigState {
+  config: SiteConfig;
+  /** True once the remote public config has been fetched or the fetch failed. */
+  ready: boolean;
+}
+
 /** React hook: local cache first, remote public config merged in when reachable. */
-export function useSiteConfig(): SiteConfig {
-  const [config, setConfig] = useState<SiteConfig>(readLocalSiteConfig);
+export function useSiteConfigState(): SiteConfigState {
+  const [state, setState] = useState<SiteConfigState>({
+    config: readLocalSiteConfig(),
+    ready: false,
+  });
 
   useEffect(() => {
+    let active = true;
     const syncFromEvent = (e: Event) => {
       const detail = (e as CustomEvent<SiteConfig>).detail;
-      setConfig(detail ?? readLocalSiteConfig());
+      const config = detail ?? readLocalSiteConfig();
+      setState({ config, ready: true });
     };
     const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY) setConfig(readLocalSiteConfig());
+      if (e.key === STORAGE_KEY) {
+        setState((prev) => ({ ...prev, config: readLocalSiteConfig() }));
+      }
     };
     window.addEventListener(CONFIG_EVENT, syncFromEvent);
     window.addEventListener('storage', onStorage);
 
-    if (!hasPendingRemoteSiteConfigSync()) {
+    const markReady = () => setState((prev) => (prev.ready ? prev : { ...prev, ready: true }));
+
+    if (hasPendingRemoteSiteConfigSync()) {
+      markReady();
+    } else {
       void fetchRemoteSiteConfig().then((remote) => {
+        if (!active) return;
         if (remote && !hasPendingRemoteSiteConfigSync()) {
+          // Public clients always use the remote starter workspace so browsers
+          // that cached an empty copy pick up starter content once configured.
           saveLocalSiteConfig(remote);
-          setConfig(remote);
+          setState({ config: remote, ready: true });
+        } else {
+          markReady();
         }
       });
     }
     return () => {
+      active = false;
       window.removeEventListener(CONFIG_EVENT, syncFromEvent);
       window.removeEventListener('storage', onStorage);
     };
   }, []);
 
-  return config;
+  return state;
+}
+
+export function useSiteConfig(): SiteConfig {
+  return useSiteConfigState().config;
 }
 
 function rowToSiteConfig(data: Record<string, unknown>): SiteConfig {
@@ -128,6 +218,19 @@ function rowToSiteConfig(data: Record<string, unknown>): SiteConfig {
         : 'solid',
     defaultColor1: str(data.default_color1, INITIAL_SITE_CONFIG.defaultColor1),
     defaultColor2: str(data.default_color2, INITIAL_SITE_CONFIG.defaultColor2),
+    defaultColors: (() => {
+      const stops = Array.isArray(data.default_colors)
+        ? (data.default_colors as unknown[]).filter(
+            (c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
+          )
+        : [];
+      return stops.length >= 2
+        ? stops.slice(0, 7)
+        : [
+            str(data.default_color1, INITIAL_SITE_CONFIG.defaultColor1),
+            str(data.default_color2, INITIAL_SITE_CONFIG.defaultColor2),
+          ];
+    })(),
     defaultImage: str(data.default_image, ''),
     defaultFont: str(data.default_font, INITIAL_SITE_CONFIG.defaultFont),
     defaultFontSize:
@@ -142,6 +245,16 @@ function rowToSiteConfig(data: Record<string, unknown>): SiteConfig {
     accentPalette: Array.isArray(data.accent_palette)
       ? (data.accent_palette as unknown[]).filter((c): c is string => typeof c === 'string')
       : INITIAL_SITE_CONFIG.accentPalette,
+    backgroundPalette: (() => {
+      const list = sanitizeHexColorList(data.background_palette);
+      return list.length ? list : INITIAL_SITE_CONFIG.backgroundPalette;
+    })(),
+    starterWorkspace: Array.isArray(data.starter_workspace)
+      ? sanitizeStarterWorkspace(data.starter_workspace)
+      : [],
+    gradientPresets: Array.isArray(data.gradient_presets)
+      ? sanitizeGradientPresets(data.gradient_presets)
+      : INITIAL_SITE_CONFIG.gradientPresets,
   };
 }
 
@@ -338,6 +451,34 @@ export interface AdminAnalytics {
   platforms: BreakdownRow[];
   appVersions: BreakdownRow[];
   signupPlatforms: BreakdownRow[];
+  // Rollup-backed sections (analytics expansion migration).
+  activity?: {
+    dau: number;
+    wau: number;
+    mau: number;
+    newActors: number;
+    registeredActive: number;
+  };
+  rollups?: { date: string; metrics: Record<string, number> }[];
+  cohorts?: {
+    cohort: string;
+    size: number;
+    d1: number | null;
+    d7: number | null;
+    d30: number | null;
+  }[];
+  conversion?: {
+    linkedActors: number;
+    anonymousActorsInWindow: number;
+    rate: number | null;
+  } | null;
+  opsHealth?: {
+    name: string;
+    count: number;
+    errors: number;
+    avgDurationMs: number | null;
+    p95DurationMs: number | null;
+  }[];
 }
 
 export async function fetchAdminAnalytics(days = 30): Promise<AdminAnalytics | null> {

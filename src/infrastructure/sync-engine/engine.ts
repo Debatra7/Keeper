@@ -12,6 +12,7 @@ import {
 } from '../../shared/constants/config';
 import type { EntityType, PendingMutation } from '../../shared/types/domain';
 import { nowIso, uuid } from '../../shared/utilities/core';
+import { track, trackTelemetry } from '../../features/analytics/service';
 
 // Sync engine (spec §12, §24): client mutation queue -> idempotent RPC ->
 // serialized per-user cursor -> change-log pull. Local pending mutations are
@@ -273,11 +274,19 @@ function sanitizeMutationData(entityType: EntityType, input: Record<string, unkn
       if ('time_format' in d) d.time_format = oneOf(d.time_format, ['12', '24'] as const);
       if ('date_style' in d)
         d.date_style = oneOf(d.date_style, ['short', 'medium', 'long', 'full'] as const);
+      if ('background_colors' in d) {
+        const stops = Array.isArray(d.background_colors)
+          ? d.background_colors.filter(
+              (c): c is string => typeof c === 'string' && HEX_COLOR.test(c)
+            )
+          : [];
+        d.background_colors = stops.length >= 2 ? stops.slice(0, 7) : null;
+      }
       d.settings_version = Math.max(1, Number(d.settings_version) || 1);
       d.accessibility = asObject(d.accessibility);
       d.shortcuts = asObject(d.shortcuts);
       break;
-    case 'collection':
+    case 'category':
       nullable('description', 'color', 'font_family', 'name_font_family', 'card_font_family');
       if (typeof d.color === 'string' && !HEX_COLOR.test(d.color)) d.color = null;
       if ('background' in d) d.background = sanitizeImageRef(d.background);
@@ -288,7 +297,9 @@ function sanitizeMutationData(entityType: EntityType, input: Record<string, unkn
       if ('thumbnail' in d) d.thumbnail = sanitizeImageRef(d.thumbnail);
       break;
     case 'membership':
-      nullable('collection_id');
+      nullable('category_id');
+      // Legacy queued mutations may still carry the pre-rename key.
+      if (d.category_id == null && 'collection_id' in d) d.category_id = d.collection_id;
       break;
     case 'widget':
       d.layout = asObject(d.layout);
@@ -345,6 +356,7 @@ export async function pushMutations(): Promise<PushResult> {
   const errors: string[] = [];
   let sent = 0;
   let failed = 0;
+  const pushStart = Date.now();
 
   // Send every queued mutation once, in enqueue order, in server-sized chunks.
   // Failed mutations stay queued and are retried on the next sync.
@@ -359,10 +371,19 @@ export async function pushMutations(): Promise<PushResult> {
       client_time: m.clientTime,
     }));
 
-    const res = (await rpc('keeper_apply_mutations', {
-      p_mutations: payload,
-      p_device_id: deviceId,
-    })) as { results: { mutation_id: string; status: string; error: string | null }[] };
+    let res: { results: { mutation_id: string; status: string; error: string | null }[] };
+    try {
+      res = (await rpc('keeper_apply_mutations', {
+        p_mutations: payload,
+        p_device_id: deviceId,
+      })) as typeof res;
+    } catch (err) {
+      void trackTelemetry('sync_apply_failed', {
+        error_code: (err instanceof Error ? err.message : String(err)).slice(0, 100),
+        dimensions: { batch_index: offset / PUSH_BATCH_SIZE, batch_size: chunk.length },
+      });
+      throw err;
+    }
 
     const returned = new Set<string>();
     for (const r of res.results ?? []) {
@@ -396,6 +417,11 @@ export async function pushMutations(): Promise<PushResult> {
   }
 
   await refreshPending();
+  void trackTelemetry('sync_push', {
+    duration_ms: Date.now() - pushStart,
+    error_code: failed > 0 ? 'mutations_rejected' : undefined,
+    dimensions: { sent, failed, batches: Math.ceil(queued.length / PUSH_BATCH_SIZE) },
+  });
   return { sent, failed, errors };
 }
 
@@ -415,9 +441,9 @@ function mutationMatchesRemote(
     return remoteKey === localKey;
   }
   if (entityType === 'membership') {
-    const remoteCollection = String(data.collection_id ?? '');
-    const localCollection = String(m.data.collection_id ?? '');
-    if (remoteCollection && localCollection) return remoteCollection === localCollection;
+    const remoteCategory = String(data.category_id ?? '');
+    const localCategory = String(m.data.category_id ?? '');
+    if (remoteCategory && localCategory) return remoteCategory === localCategory;
   }
   return true;
 }
@@ -462,6 +488,9 @@ async function applyRemoteChange(c: {
         backgroundMode: (d.background_mode as never) ?? null,
         backgroundColor1: (d.background_color_1 as string) ?? null,
         backgroundColor2: (d.background_color_2 as string) ?? null,
+        backgroundColors: Array.isArray(d.background_colors)
+          ? (d.background_colors as string[])
+          : null,
         backgroundImage: (d.background_image as never) ?? null,
         fontFamily: (d.font_family as string) ?? null,
         uiSize: (d.ui_size as never) ?? null,
@@ -477,14 +506,14 @@ async function applyRemoteChange(c: {
       });
       return;
     }
-    case 'collection': {
-      if (await hasPendingLocal('collection', c.entity_id)) return;
+    case 'category': {
+      if (await hasPendingLocal('category', c.entity_id)) return;
       if (deleted) {
-        await db.collections.update(c.entity_id, { deletedAt: ts });
+        await db.categories.update(c.entity_id, { deletedAt: ts });
       } else {
-        await db.collections.put({
+        await db.categories.put({
           id: c.entity_id,
-          name: String(d.name ?? 'Collection'),
+          name: String(d.name ?? 'Category'),
           description: (d.description as string) ?? null,
           color: (d.color as string) ?? null,
           background: (d.background as never) ?? null,
@@ -529,16 +558,16 @@ async function applyRemoteChange(c: {
     }
     case 'membership': {
       const bookmarkId = c.entity_id;
-      const collectionId = String(d.collection_id ?? '');
-      if (!collectionId) return;
+      const categoryId = String(d.category_id ?? '');
+      if (!categoryId) return;
       if (await hasPendingLocal('membership', bookmarkId, d)) return;
-      const key = membershipKey(collectionId, bookmarkId);
+      const key = membershipKey(categoryId, bookmarkId);
       if (deleted) {
         await db.memberships.delete(key);
       } else {
         await db.memberships.put({
           key,
-          collectionId,
+          categoryId,
           bookmarkId,
           sortOrder: Number(d.sort_order ?? 0),
           isPinned: Boolean(d.is_pinned),
@@ -682,6 +711,7 @@ export async function pullChanges(): Promise<number> {
 
 async function pullChangesOnce(): Promise<number> {
   const since = Number((await kvGet<number>(SYNC_CURSOR_KEY)) ?? 0);
+  const pullStart = Date.now();
   const res = (await rpc('keeper_pull_changes', { p_since_cursor: since })) as {
     cursor: number;
     changes: {
@@ -702,6 +732,13 @@ async function pullChangesOnce(): Promise<number> {
   // cursor. A short batch means we reached the head, so storing the head is safe.
   const nextCursor = changes.length >= 5000 ? lastApplied : (res.cursor ?? lastApplied);
   await kvSet(SYNC_CURSOR_KEY, nextCursor);
+  // Only report pulls that did work — idle polls would flood ops telemetry.
+  if (changes.length > 0) {
+    void trackTelemetry('sync_pull', {
+      duration_ms: Date.now() - pullStart,
+      dimensions: { changes: changes.length },
+    });
+  }
   return changes.length;
 }
 
@@ -723,7 +760,7 @@ export async function hydrateFromServer(): Promise<void> {
   const pendingMemberships = new Set(
     pending
       .filter((m) => m.entityType === 'membership')
-      .map((m) => membershipKey(String(m.data.collection_id ?? ''), m.entityId))
+      .map((m) => membershipKey(String(m.data.category_id ?? ''), m.entityId))
   );
   const pendingWidgetData = new Set(
     pending
@@ -755,6 +792,9 @@ export async function hydrateFromServer(): Promise<void> {
       backgroundMode: (s.background_mode as never) ?? null,
       backgroundColor1: (s.background_color_1 as string) ?? null,
       backgroundColor2: (s.background_color_2 as string) ?? null,
+      backgroundColors: Array.isArray(s.background_colors)
+        ? (s.background_colors as string[])
+        : null,
       backgroundImage: (s.background_image as never) ?? null,
       fontFamily: (s.font_family as string) ?? null,
       uiSize: (s.ui_size as never) ?? null,
@@ -792,10 +832,10 @@ export async function hydrateFromServer(): Promise<void> {
     }
   };
 
-  const collectionRows = (snap.collections ?? []) as Record<string, unknown>[];
+  const categoryRows = (snap.categories ?? []) as Record<string, unknown>[];
   await syncTable(
-    db.collections,
-    collectionRows,
+    db.categories,
+    categoryRows,
     (c) => ({
       id: String(c.id),
       name: String(c.name ?? ''),
@@ -816,7 +856,7 @@ export async function hydrateFromServer(): Promise<void> {
     }),
     (c) => String(c.id),
     (row) => row.id!,
-    pendingIds('collection')
+    pendingIds('category')
   );
   const bookmarkRows = (snap.bookmarks ?? []) as Record<string, unknown>[];
   await syncTable(
@@ -846,8 +886,8 @@ export async function hydrateFromServer(): Promise<void> {
     db.memberships,
     membershipRows,
     (m) => ({
-      key: membershipKey(String(m.collection_id), String(m.bookmark_id)),
-      collectionId: String(m.collection_id),
+      key: membershipKey(String(m.category_id), String(m.bookmark_id)),
+      categoryId: String(m.category_id),
       bookmarkId: String(m.bookmark_id),
       sortOrder: Number(m.sort_order ?? 0),
       isPinned: Boolean(m.is_pinned),
@@ -855,7 +895,7 @@ export async function hydrateFromServer(): Promise<void> {
       updatedAt: ts,
       deletedAt: null,
     }),
-    (m) => membershipKey(String(m.collection_id), String(m.bookmark_id)),
+    (m) => membershipKey(String(m.category_id), String(m.bookmark_id)),
     (row) => row.key!,
     pendingMemberships
   );
@@ -1016,9 +1056,13 @@ export async function syncNow(): Promise<void> {
       });
       return;
     }
-    const { failed, errors } = await pushMutations();
-    await pullChanges();
+    const { sent, failed, errors } = await pushMutations();
+    const pulled = await pullChanges();
     await kvSet('lastSyncAt', nowIso());
+    // Only count cycles that moved data — idle 60s polls aren't product events.
+    if (failed === 0 && sent + pulled > 0) {
+      void track('sync_completed', { sent, pulled });
+    }
     set({
       status: failed > 0 ? 'error' : 'idle',
       lastSyncAt: (await kvGet<string>('lastSyncAt')) ?? null,

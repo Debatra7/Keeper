@@ -20,7 +20,7 @@ import {
 import { ANONYMOUS_LIMITS } from '../../shared/constants/config';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -35,8 +35,8 @@ const TABLES = [
   db.mutations,
 ] as const;
 
-async function putCollection(id: string) {
-  await db.collections.put({
+async function putCategory(id: string) {
+  await db.categories.put({
     id,
     name: id,
     sortOrder: 0,
@@ -76,12 +76,12 @@ describe('anonymousLimits', () => {
 
 describe('usage / estimateBytes', () => {
   it('counts only live (non-tombstoned) entities', async () => {
-    await putCollection('c1');
-    await putCollection('c2');
-    await db.collections.update('c2', { deletedAt: '2026-01-01' });
+    await putCategory('c1');
+    await putCategory('c2');
+    await db.categories.update('c2', { deletedAt: '2026-01-01' });
     await putBookmark('b1');
     const u = await usage();
-    expect(u.collections).toBe(1);
+    expect(u.categories).toBe(1);
     expect(u.bookmarks).toBe(1);
     expect(u.bytes).toBeGreaterThan(0);
     expect(await estimateBytes()).toBe(u.bytes);
@@ -90,23 +90,23 @@ describe('usage / estimateBytes', () => {
 
 describe('canCreate', () => {
   it('allows creation under the limit', async () => {
-    const r = await canCreate('collections', true);
+    const r = await canCreate('categories', true);
     expect(r.ok).toBe(true);
     expect(r.ratio).toBe(0);
   });
 
-  it('blocks at the anonymous collection cap', async () => {
-    for (let i = 0; i < ANONYMOUS_LIMITS.collections; i++) await putCollection(`c${i}`);
-    const r = await canCreate('collections', true);
+  it('blocks at the anonymous category cap', async () => {
+    for (let i = 0; i < ANONYMOUS_LIMITS.categories; i++) await putCategory(`c${i}`);
+    const r = await canCreate('categories', true);
     expect(r.ok).toBe(false);
     expect(r.reason).toContain('limit reached');
     expect(r.ratio).toBe(1);
   });
 
   it('tombstoned entities do not count against the limit', async () => {
-    for (let i = 0; i < ANONYMOUS_LIMITS.collections; i++) await putCollection(`c${i}`);
-    await db.collections.update('c0', { deletedAt: '2026-01-01' });
-    expect((await canCreate('collections', true)).ok).toBe(true);
+    for (let i = 0; i < ANONYMOUS_LIMITS.categories; i++) await putCategory(`c${i}`);
+    await db.categories.update('c0', { deletedAt: '2026-01-01' });
+    expect((await canCreate('categories', true)).ok).toBe(true);
   });
 });
 
@@ -116,11 +116,11 @@ describe('shouldPromptLogin', () => {
   });
 
   it('prompts when a resource nears 80% of its anonymous cap', async () => {
-    // collections cap is 3 -> 3/3 = 100% >= 80%
-    for (let i = 0; i < 3; i++) await putCollection(`c${i}`);
+    // categories cap is 3 -> 3/3 = 100% >= 80%
+    for (let i = 0; i < 3; i++) await putCategory(`c${i}`);
     const r = await shouldPromptLogin(true);
     expect(r.show).toBe(true);
-    expect(r.reason).toContain('collections');
+    expect(r.reason).toContain('categories');
   });
 
   it('does not prompt below thresholds', async () => {
@@ -151,7 +151,7 @@ describe('getLimits (authenticated)', () => {
     expect(l.bookmarks).toBe(500);
     expect(l.uploads).toBe(true);
     expect(l.localBytes).toBe(1024);
-    expect(l.collections).toBe(-1); // unmapped keys keep base
+    expect(l.categories).toBe(-1); // unmapped keys keep base
     expect(mocks.rpc).toHaveBeenCalledWith('keeper_effective_entitlements', {
       p_user: 'user-1',
     });

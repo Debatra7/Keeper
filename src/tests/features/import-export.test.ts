@@ -1,24 +1,24 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '../../infrastructure/local-store/db';
 import {
-  saveCollection,
+  saveCategory,
   saveBookmark,
-  addToCollection,
+  addToCategory,
   saveList,
 } from '../../infrastructure/local-store/writes';
 import {
   importManifest,
   importBrowserHtml,
-  selectManifestCollections,
+  selectManifestCategories,
   readJsonFile,
   exportWorkspace,
-  exportCollection,
+  exportCategory,
   TRANSFER_VERSION,
   type TransferManifest,
 } from '../../features/import-export/service';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -46,29 +46,29 @@ const manifest = (over: Partial<TransferManifest>): TransferManifest => ({
 });
 
 describe('importManifest', () => {
-  it('imports collections, bookmarks and memberships', async () => {
+  it('imports categories, bookmarks and memberships', async () => {
     const res = await importManifest(
       manifest({
-        collections: [{ id: 'c1', name: 'Imported' }],
+        categories: [{ id: 'c1', name: 'Imported' }],
         bookmarks: [{ id: 'b1', name: 'Site', url: 'https://site.com' }],
-        memberships: [{ collection_id: 'c1', bookmark_id: 'b1', sort_order: 0 }],
+        memberships: [{ category_id: 'c1', bookmark_id: 'b1', sort_order: 0 }],
       })
     );
-    expect(res.collections).toBe(1);
+    expect(res.categories).toBe(1);
     expect(res.bookmarks).toBe(1);
-    const col = await db.collections.toArray();
+    const col = await db.categories.toArray();
     const bm = await db.bookmarks.toArray();
     expect(col).toHaveLength(1);
     expect(bm).toHaveLength(1);
     expect(await db.memberships.count()).toBe(1);
   });
 
-  it('dedupes bookmarks by normalized URL and collections by name', async () => {
+  it('dedupes bookmarks by normalized URL and categories by name', async () => {
     await saveBookmark({ name: 'Existing', url: 'https://dup.com/' });
-    await saveCollection({ name: 'Existing Col' });
+    await saveCategory({ name: 'Existing Col' });
     const res = await importManifest(
       manifest({
-        collections: [
+        categories: [
           { id: 'c1', name: 'existing col' }, // case-insensitive dup
           { id: 'c2', name: 'New Col' },
         ],
@@ -76,23 +76,23 @@ describe('importManifest', () => {
           { id: 'b1', name: 'Dup', url: 'HTTPS://DUP.com' }, // normalizes to same
           { id: 'b2', name: 'Fresh', url: 'https://fresh.com' },
         ],
-        memberships: [{ collection_id: 'c1', bookmark_id: 'b1' }],
+        memberships: [{ category_id: 'c1', bookmark_id: 'b1' }],
       })
     );
-    expect(res.collections).toBe(1);
+    expect(res.categories).toBe(1);
     expect(res.bookmarks).toBe(1);
     expect(res.skipped).toBe(2);
-    // membership to the duplicate collection still resolves to the existing one
+    // membership to the duplicate category still resolves to the existing one
     expect(await db.memberships.count()).toBe(1);
     const m = (await db.memberships.toArray())[0];
-    const existingCol = (await db.collections.toArray()).find((c) => c.name === 'Existing Col');
-    expect(m.collectionId).toBe(existingCol?.id);
+    const existingCol = (await db.categories.toArray()).find((c) => c.name === 'Existing Col');
+    expect(m.categoryId).toBe(existingCol?.id);
   });
 
   it('skips tombstoned and invalid rows', async () => {
     const res = await importManifest(
       manifest({
-        collections: [
+        categories: [
           { id: 'c1', name: 'Dead', deletedAt: '2026-01-01' },
           { id: 'c2', name: '' },
           { id: 'c3', name: 'Live' },
@@ -103,7 +103,7 @@ describe('importManifest', () => {
         ],
       })
     );
-    expect(res.collections).toBe(1);
+    expect(res.categories).toBe(1);
     expect(res.bookmarks).toBe(0);
     expect(res.skipped).toBe(4);
   });
@@ -150,7 +150,7 @@ describe('importManifest', () => {
 });
 
 describe('importBrowserHtml', () => {
-  it('creates collections from folders and dedupes urls', async () => {
+  it('creates categories from folders and dedupes urls', async () => {
     await saveBookmark({ name: 'Old', url: 'https://dup.com' });
     const html = `<DL><p>
       <DT><H3>Folder A</H3>
@@ -161,19 +161,19 @@ describe('importBrowserHtml', () => {
       <DT><A HREF="https://root.com">Root</A>
     </DL><p>`;
     const res = await importBrowserHtml(html);
-    expect(res.collections).toBe(1);
+    expect(res.categories).toBe(1);
     expect(res.bookmarks).toBe(2);
     expect(res.skipped).toBe(1);
-    const col = (await db.collections.toArray())[0];
-    const members = await db.memberships.where('collectionId').equals(col.id).toArray();
+    const col = (await db.categories.toArray())[0];
+    const members = await db.memberships.where('categoryId').equals(col.id).toArray();
     expect(members).toHaveLength(1); // only the non-dup folder bookmark
   });
 });
 
-describe('selectManifestCollections', () => {
-  it('keeps only selected collections and their bookmarks', () => {
+describe('selectManifestCategories', () => {
+  it('keeps only selected categories and their bookmarks', () => {
     const m = manifest({
-      collections: [
+      categories: [
         { id: 'c1', name: 'One' },
         { id: 'c2', name: 'Two' },
       ],
@@ -183,12 +183,12 @@ describe('selectManifestCollections', () => {
         { id: 'b3', name: 'B3' },
       ],
       memberships: [
-        { collection_id: 'c1', bookmark_id: 'b1' },
-        { collection_id: 'c2', bookmark_id: 'b2' },
+        { category_id: 'c1', bookmark_id: 'b1' },
+        { category_id: 'c2', bookmark_id: 'b2' },
       ],
     });
-    const out = selectManifestCollections(m, new Set(['c1']));
-    expect(out.collections).toHaveLength(1);
+    const out = selectManifestCategories(m, new Set(['c1']));
+    expect(out.categories).toHaveLength(1);
     expect(out.memberships).toHaveLength(1);
     expect((out.bookmarks ?? []).map((b) => (b as { id: string }).id)).toEqual(['b1']);
   });
@@ -198,7 +198,7 @@ describe('readJsonFile', () => {
   const file = (content: string, name = 'x.json') => new File([content], name);
 
   it('resolves a valid manifest', async () => {
-    const m = manifest({ collections: [] });
+    const m = manifest({ categories: [] });
     await expect(readJsonFile(file(JSON.stringify(m)))).resolves.toMatchObject({
       keeper_transfer_version: TRANSFER_VERSION,
     });
@@ -242,14 +242,14 @@ describe('export manifests', () => {
   }
 
   it('exportWorkspace includes all live entities and strips kv key', async () => {
-    const col = await saveCollection({ name: 'C' });
+    const col = await saveCategory({ name: 'C' });
     const bm = await saveBookmark({ name: 'B', url: 'https://b.com' });
-    await addToCollection(bm.id, col.id);
+    await addToCategory(bm.id, col.id);
     await saveList({ name: 'L' });
     await exportWorkspace();
     const m = await manifestFromDownload();
     expect(m.kind).toBe('workspace');
-    expect(m.collections).toHaveLength(1);
+    expect(m.categories).toHaveLength(1);
     expect(m.bookmarks).toHaveLength(1);
     expect(m.memberships).toHaveLength(1);
     expect(m.lists).toHaveLength(1);
@@ -257,24 +257,24 @@ describe('export manifests', () => {
     clickSpy.mockRestore();
   });
 
-  it('exportCollection scopes to one collection', async () => {
-    const c1 = await saveCollection({ name: 'One' });
-    const c2 = await saveCollection({ name: 'Two' });
+  it('exportCategory scopes to one category', async () => {
+    const c1 = await saveCategory({ name: 'One' });
+    const c2 = await saveCategory({ name: 'Two' });
     const b1 = await saveBookmark({ name: 'B1', url: 'https://1.com' });
     const b2 = await saveBookmark({ name: 'B2', url: 'https://2.com' });
-    await addToCollection(b1.id, c1.id);
-    await addToCollection(b2.id, c2.id);
-    await exportCollection(c1.id);
+    await addToCategory(b1.id, c1.id);
+    await addToCategory(b2.id, c2.id);
+    await exportCategory(c1.id);
     const m = await manifestFromDownload();
-    expect(m.kind).toBe('collection');
-    expect(m.collections).toHaveLength(1);
-    expect((m.collections![0] as { id: string }).id).toBe(c1.id);
+    expect(m.kind).toBe('category');
+    expect(m.categories).toHaveLength(1);
+    expect((m.categories![0] as { id: string }).id).toBe(c1.id);
     expect(m.bookmarks).toHaveLength(1);
     clickSpy.mockRestore();
   });
 
-  it('exportCollection throws for unknown id', async () => {
-    await expect(exportCollection('missing')).rejects.toThrow(/not found/);
+  it('exportCategory throws for unknown id', async () => {
+    await expect(exportCategory('missing')).rejects.toThrow(/not found/);
   });
 });
 

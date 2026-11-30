@@ -25,6 +25,7 @@ import {
   hasLocalWorkspaceData,
 } from '../merge/service';
 import { runDueCheckpoint } from '../checkpoints/service';
+import { prepareAnonymousStarterWorkspaceForSignIn } from '../workspace/services/starterWorkspace';
 import { track } from '../analytics/service';
 import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
 
@@ -116,6 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       await initSyncEngine();
       await ensureDeviceRegistered();
+      // Anonymous starter rows are disposable samples, not user data — remove
+      // them before deciding whether a merge prompt is needed. New accounts
+      // already received the canonical starter workspace from the DB trigger.
+      await prepareAnonymousStarterWorkspaceForSignIn();
 
       // Only data explicitly marked as anonymous-local may trigger a merge.
       // Hydrated/synced workspace rows must never be mistaken for anonymous data.
@@ -128,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // pure duplicates of cloud content are not a mismatch worth merging.
         const hasAnything =
           preview.bookmarks.import +
-            preview.collections.import +
+            preview.categories.import +
             preview.widgets +
             preview.lists +
             preview.themes >

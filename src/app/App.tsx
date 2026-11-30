@@ -42,9 +42,9 @@ import {
 } from '@dnd-kit/core';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { CollectionGrid, SiteDragPreview } from '../features/collections/components/CollectionGrid';
+import { CategoryGrid, SiteDragPreview } from '../features/categories/components/CategoryGrid';
 import { Topbar } from '../shared/components/Topbar';
-import type { Collection, Site } from '../shared/types/ui';
+import type { Category, Site } from '../shared/types/ui';
 import { GlobalSearch } from '../shared/components/GlobalSearch';
 import { SettingsPanel, type SettingsSection } from '../features/settings/components/SettingsPanel';
 import { useKeyboardShortcuts, type ShortcutAction } from '../shared/hooks/useKeyboardShortcuts';
@@ -61,6 +61,7 @@ import { ToastProvider, useToast } from '../shared/components/Toast';
 import { ConfirmProvider, useConfirm } from '../shared/components/ConfirmDialog';
 import { MergeDialog } from '../features/merge/components/MergeDialog';
 import { OnboardingModal } from '../shared/components/OnboardingModal';
+import { startWithDefaultWorkspace } from '../features/workspace/services/starterWorkspace';
 // The admin dashboard is a separate surface — lazy-load it so its charts and
 // settings code stay out of the main bundle for regular visitors.
 const AdminPage = lazy(() =>
@@ -75,16 +76,16 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../infrastructure/local-store/db';
 import {
-  saveCollection as saveCollectionDB,
+  saveCategory as saveCategoryDB,
   saveBookmark,
-  deleteCollection as deleteCollectionDB,
+  deleteCategory as deleteCategoryDB,
   deleteBookmark as deleteBookmarkDB,
   saveWidget,
   deleteWidget,
-  addToCollection,
-  removeFromCollection,
-  reorderCollections,
-  reorderCollectionBookmarks,
+  addToCategory,
+  removeFromCategory,
+  reorderCategories,
+  reorderCategoryBookmarks,
   appendWidgetListItem,
 } from '../infrastructure/local-store/writes';
 import { useSyncEngine } from '../infrastructure/sync-engine/hook';
@@ -94,8 +95,8 @@ import {
   setAutomatedSyncEnabled,
 } from '../infrastructure/sync-engine/engine';
 import { AUTOMATED_SYNC_KEY, DEVICE_ID_KEY, SYNC_ENABLED_KEY } from '../shared/constants/config';
-import { CollectionModal } from '../features/collections/components/CollectionModal';
-import { SiteModal } from '../features/collections/components/SiteModal';
+import { CategoryModal } from '../features/categories/components/CategoryModal';
+import { SiteModal } from '../features/categories/components/SiteModal';
 import type { WidgetRect } from '../features/widgets/components/DashboardWidgets';
 import { kvGet, kvSet } from '../infrastructure/local-store/db';
 import { track } from '../features/analytics/service';
@@ -135,9 +136,9 @@ function defaultWidgetSize(type: 'clock' | 'calendar' | 'list') {
       : { width: 220, height: 190 };
 }
 
-// Re-measures dnd-kit droppable rects after the collection strip slides to a
+// Re-measures dnd-kit droppable rects after the category strip slides to a
 // new page, so drop targets on the freshly revealed page are accurate.
-function CollectionStripMeasure({ page }: { page: number }) {
+function CategoryStripMeasure({ page }: { page: number }) {
   const { measureDroppableContainers } = useDndContext();
   const previous = useRef(page);
   useEffect(() => {
@@ -165,10 +166,10 @@ function App() {
   useWorkspace();
 
   // UI State
-  const [collections, setCollections] = useState<Collection[]>([]);
-  const [collectionPageIndex, setCollectionPageIndex] = useState(0);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoryPageIndex, setCategoryPageIndex] = useState(0);
   const [active, setActive] = useState<string | null>(null);
-  const [modal, setModal] = useState<'collection' | 'site' | 'settings' | null>(null);
+  const [modal, setModal] = useState<'category' | 'site' | 'settings' | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
     try {
       return localStorage.getItem('keeper-welcome-seen') !== 'true';
@@ -183,9 +184,9 @@ function App() {
   const [queryOpen, setQueryOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUrl, setNewUrl] = useState('');
-  const [newCollection, setNewCollection] = useState('');
-  const [newCollectionColor, setNewCollectionColor] = useState('');
-  const [editingCollection, setEditingCollection] = useState<Collection | null>(null);
+  const [newCategory, setNewCategory] = useState('');
+  const [newCategoryColor, setNewCategoryColor] = useState('');
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance');
   const [settingsSub, setSettingsSub] = useState<string | null>(null);
@@ -227,10 +228,10 @@ function App() {
   // Widget state
   const [widgets, setWidgets] = useState<DashboardWidget[]>([]);
   const [widgetPickerOpen, setWidgetPickerOpen] = useState(false);
-  // When set, the 'site' modal saves into this list widget instead of a collection.
+  // When set, the 'site' modal saves into this list widget instead of a category.
   const [siteModalWidgetId, setSiteModalWidgetId] = useState<string | null>(null);
   const [draggedSite, setDraggedSite] = useState<Site | null>(null);
-  const [draggedCollection, setDraggedCollection] = useState<Collection | null>(null);
+  const [draggedCategory, setDraggedCategory] = useState<Category | null>(null);
   const [dragGhostSize, setDragGhostSize] = useState<{ width: number; height: number } | null>(
     null
   );
@@ -293,7 +294,7 @@ function App() {
   }, [modal, settingsDirty, confirm]);
 
   // Keyboard shortcuts
-  const hasActiveCollection = active !== null;
+  const hasActiveCategory = active !== null;
   // Let the shortcut that owns the open dialog fire even while a field inside
   // it is focused, so pressing it again dismisses the dialog.
   const allowShortcutWhileTyping = useCallback(
@@ -316,7 +317,7 @@ function App() {
             break;
           case 'add-site':
             if (modal === 'site') setModal(null);
-            else if (hasActiveCollection) openSiteModal();
+            else if (hasActiveCategory) openSiteModal();
             break;
           case 'settings':
             if (modal === 'settings') void requestCloseModal();
@@ -331,7 +332,7 @@ function App() {
             break;
         }
       },
-      [hasActiveCollection, modal, queryOpen, requestCloseModal]
+      [hasActiveCategory, modal, queryOpen, requestCloseModal]
     ),
   });
 
@@ -341,9 +342,9 @@ function App() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  // Load collections from Dexie (exclude tombstoned rows)
-  const collectionsData = useLiveQuery(
-    () => db.collections.toArray().then((rows) => rows.filter((r) => !r.deletedAt)),
+  // Load categories from Dexie (exclude tombstoned rows)
+  const categoriesData = useLiveQuery(
+    () => db.categories.toArray().then((rows) => rows.filter((r) => !r.deletedAt)),
     []
   );
   const bookmarksData = useLiveQuery(
@@ -356,8 +357,8 @@ function App() {
   );
 
   useEffect(() => {
-    if (!collectionsData || !bookmarksData || !membershipsData) return;
-    const collectionsWithSites: Collection[] = [...collectionsData]
+    if (!categoriesData || !bookmarksData || !membershipsData) return;
+    const categoriesWithSites: Category[] = [...categoriesData]
       .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
       .map((col) => ({
         id: col.id,
@@ -370,7 +371,7 @@ function App() {
         cardFont: col.cardFontFamily,
         cardFontSize: col.cardFontSize,
         sites: membershipsData
-          .filter((m) => m.collectionId === col.id)
+          .filter((m) => m.categoryId === col.id)
           .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
           .map((m) => {
             const b = bookmarksData.find((bk) => bk.id === m.bookmarkId);
@@ -378,8 +379,8 @@ function App() {
           })
           .filter((s): s is Site => s !== null),
       }));
-    setCollections(collectionsWithSites);
-  }, [collectionsData, bookmarksData, membershipsData]);
+    setCategories(categoriesWithSites);
+  }, [categoriesData, bookmarksData, membershipsData]);
 
   // Load widgets from Dexie
   const widgetsData = useLiveQuery(() => db.widgets.toArray(), []);
@@ -432,11 +433,17 @@ function App() {
     [toast]
   );
 
+  // Dismissing the sign-in prompt without authenticating is a tracked event.
+  const closeAuthPrompt = useCallback(() => {
+    if (mode !== 'authenticated') void track('login_prompt_dismissed', { source: 'web' });
+    setAuthModalOpen(false);
+  }, [mode]);
+
   // Escape closes the topmost open layer (modals, panels, menus, pickers)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (authModalOpen) setAuthModalOpen(false);
+      if (authModalOpen) closeAuthPrompt();
       else if (modal) void requestCloseModal();
       else if (helpOpen) setHelpOpen(false);
       else if (widgetPickerOpen) setWidgetPickerOpen(false);
@@ -444,7 +451,15 @@ function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [modal, authModalOpen, helpOpen, widgetPickerOpen, queryOpen, requestCloseModal]);
+  }, [
+    modal,
+    authModalOpen,
+    helpOpen,
+    widgetPickerOpen,
+    queryOpen,
+    requestCloseModal,
+    closeAuthPrompt,
+  ]);
 
   // Clear the list-widget target whenever the site modal closes
   useEffect(() => {
@@ -468,28 +483,38 @@ function App() {
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [widgetPickerOpen]);
 
-  // Collection pagination — the "New" tab counts as a slot and lives at the
+  // Category pagination — the "New" tab counts as a slot and lives at the
   // end of the strip, so it slides to the next page when a page is full.
-  const COLLECTIONS_PER_PAGE = 7;
-  const showAddCollection = collections.length < 18;
-  const pagedItemCount = collections.length + (showAddCollection ? 1 : 0);
-  const collectionPageCount = Math.max(1, Math.ceil(pagedItemCount / COLLECTIONS_PER_PAGE));
-
-  // Keep the page index in range when collections are deleted
+  // Compact viewports show fewer, wider tabs per page.
+  const [compactCategories, setCompactCategories] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 440px)').matches
+  );
   useEffect(() => {
-    if (collectionPageCount === 0) {
-      if (collectionPageIndex !== 0) setCollectionPageIndex(0);
-    } else if (collectionPageIndex >= collectionPageCount) {
-      setCollectionPageIndex(collectionPageCount - 1);
+    const mq = window.matchMedia('(max-width: 440px)');
+    const onChange = () => setCompactCategories(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const CATEGORIES_PER_PAGE = compactCategories ? 4 : 7;
+  const showAddCategory = categories.length < 18;
+  const pagedItemCount = categories.length + (showAddCategory ? 1 : 0);
+  const categoryPageCount = Math.max(1, Math.ceil(pagedItemCount / CATEGORIES_PER_PAGE));
+
+  // Keep the page index in range when categories are deleted
+  useEffect(() => {
+    if (categoryPageCount === 0) {
+      if (categoryPageIndex !== 0) setCategoryPageIndex(0);
+    } else if (categoryPageIndex >= categoryPageCount) {
+      setCategoryPageIndex(categoryPageCount - 1);
     }
-  }, [collectionPageCount, collectionPageIndex]);
+  }, [categoryPageCount, categoryPageIndex]);
 
   useEffect(() => {
-    if (active) trackFeature('open_collection');
+    if (active) trackFeature('open_category');
   }, [active]);
 
-  const current = collections.find((c) => c.id === active);
-  const allSites = collections.flatMap((c) => c.sites.map((s) => ({ ...s, collection: c.name })));
+  const current = categories.find((c) => c.id === active);
+  const allSites = categories.flatMap((c) => c.sites.map((s) => ({ ...s, category: c.name })));
 
   // Handlers
   const openSiteModal = (site?: Site) => {
@@ -508,11 +533,11 @@ function App() {
     setModal('site');
   };
 
-  const openCollectionModal = (collection?: Collection) => {
-    setEditingCollection(collection ?? null);
-    setNewCollection(collection?.name ?? '');
-    setNewCollectionColor(collection?.color ?? '');
-    setModal('collection');
+  const openCategoryModal = (category?: Category) => {
+    setEditingCategory(category ?? null);
+    setNewCategory(category?.name ?? '');
+    setNewCategoryColor(category?.color ?? '');
+    setModal('category');
   };
 
   const saveSite = async () => {
@@ -532,45 +557,44 @@ function App() {
       notify('Shortcut updated');
     } else if (current) {
       const bookmark = await saveBookmark({ name: newName.trim(), url });
-      await addToCollection(bookmark.id, current.id);
+      await addToCategory(bookmark.id, current.id);
+      void track('bookmark_created', { source: 'app' });
       notify('Shortcut added');
     }
     setModal(null);
   };
 
-  const saveCollection = async () => {
-    if (!newCollection.trim()) {
-      notify('Give the collection a name', 'warning');
+  const saveCategory = async () => {
+    if (!newCategory.trim()) {
+      notify('Give the category a name', 'warning');
       return;
     }
-    if (editingCollection) {
-      await saveCollectionDB(
-        { name: newCollection, color: newCollectionColor },
-        editingCollection.id
-      );
-      notify('Collection renamed');
+    if (editingCategory) {
+      await saveCategoryDB({ name: newCategory, color: newCategoryColor }, editingCategory.id);
+      notify('Category renamed');
     } else {
-      await saveCollectionDB({
-        name: newCollection,
-        color: newCollectionColor,
-        sortOrder: collections.length,
+      await saveCategoryDB({
+        name: newCategory,
+        color: newCategoryColor,
+        sortOrder: categories.length,
       });
-      notify('Collection created');
+      void track('category_created', { source: 'app' });
+      notify('Category created');
     }
     setModal(null);
   };
 
-  const deleteCollection = async (collection: Collection) => {
+  const deleteCategory = async (category: Category) => {
     const ok = await confirm({
-      title: 'Delete collection?',
-      message: `This will permanently delete "${collection.name}" and all its shortcuts.`,
+      title: 'Delete category?',
+      message: `This will permanently delete "${category.name}" and all its shortcuts.`,
       confirmLabel: 'Delete',
       tone: 'danger',
     });
     if (!ok) return;
-    await deleteCollectionDB(collection.id);
-    notify('Collection deleted');
-    if (active === collection.id) setActive(null);
+    await deleteCategoryDB(category.id);
+    notify('Category deleted');
+    if (active === category.id) setActive(null);
   };
 
   const removeSite = async (site: Site) => {
@@ -580,11 +604,11 @@ function App() {
 
   const moveSite = async (siteId: string, targetColId: string) => {
     const sourceColId =
-      current?.id ?? membershipsData?.find((m) => m.bookmarkId === siteId)?.collectionId;
+      current?.id ?? membershipsData?.find((m) => m.bookmarkId === siteId)?.categoryId;
     if (sourceColId && sourceColId !== targetColId) {
-      await removeFromCollection(siteId, sourceColId);
+      await removeFromCategory(siteId, sourceColId);
     }
-    await addToCollection(siteId, targetColId);
+    await addToCategory(siteId, targetColId);
     notify('Shortcut moved');
   };
 
@@ -600,6 +624,7 @@ function App() {
       ...defaultWidgetSize(type),
     });
     trackFeature(`widget_${type}`);
+    void track('widget_added', { widget_type: type });
     setWidgetPickerOpen(false);
   };
 
@@ -639,7 +664,14 @@ function App() {
     } catch {
       // ignore
     }
+    void track('onboarding_completed', { source: 'web' });
     setOnboardingOpen(false);
+  };
+
+  // Seed the starter workspace (admin-configured, or built-in defaults) and
+  // close the welcome modal — works for anonymous and signed-in workspaces.
+  const startWorkspace = () => {
+    void startWithDefaultWorkspace(siteConfig).finally(dismissOnboarding);
   };
 
   const openUserGuide = () => {
@@ -652,21 +684,19 @@ function App() {
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current;
     if (data?.type === 'site') {
-      const col = collections.find((c) => c.id === data.collectionId);
+      const col = categories.find((c) => c.id === data.categoryId);
       setDraggedSite(col?.sites.find((s) => s.id === event.active.id) ?? null);
-      setDraggedCollection(null);
-    } else if (data?.type === 'collection') {
+      setDraggedCategory(null);
+    } else if (data?.type === 'category') {
       setDraggedSite(null);
-      const col = collections.find((c) => c.id === data.collectionId) ?? null;
-      setDraggedCollection(col);
-      const el = col
-        ? document.querySelector<HTMLElement>(`[data-collection-id="${col.id}"]`)
-        : null;
+      const col = categories.find((c) => c.id === data.categoryId) ?? null;
+      setDraggedCategory(col);
+      const el = col ? document.querySelector<HTMLElement>(`[data-category-id="${col.id}"]`) : null;
       const rect = el?.getBoundingClientRect();
       setDragGhostSize(rect ? { width: rect.width, height: rect.height } : null);
     } else {
       setDraggedSite(null);
-      setDraggedCollection(null);
+      setDraggedCategory(null);
       setDragGhostSize(null);
     }
   };
@@ -675,7 +705,7 @@ function App() {
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     setDraggedSite(null);
-    setDraggedCollection(null);
+    setDraggedCategory(null);
     setDragGhostSize(null);
 
     if (!over) return;
@@ -685,14 +715,14 @@ function App() {
     const activeType = active.data.current?.type as string | undefined;
     const overType = over.data.current?.type as string | undefined;
 
-    // Site card: reorder within its collection or drop on another grid
+    // Site card: reorder within its category or drop on another grid
     if (activeType === 'site') {
-      const siteCol = collections.find((c) => c.sites.some((s) => s.id === activeId));
+      const siteCol = categories.find((c) => c.sites.some((s) => s.id === activeId));
       const targetColId =
-        overType === 'site' || overType === 'collection'
-          ? (over.data.current?.collectionId as string | undefined)
-          : overId.startsWith('collection-grid:')
-            ? overId.slice('collection-grid:'.length)
+        overType === 'site' || overType === 'category'
+          ? (over.data.current?.categoryId as string | undefined)
+          : overId.startsWith('category-grid:')
+            ? overId.slice('category-grid:'.length)
             : undefined;
       if (!siteCol || !targetColId) return;
       if (targetColId === siteCol.id) {
@@ -701,47 +731,47 @@ function App() {
         const oldIndex = ids.indexOf(activeId);
         const newIndex = ids.indexOf(overId);
         if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
-        void reorderCollectionBookmarks(siteCol.id, arrayMove(ids, oldIndex, newIndex));
+        void reorderCategoryBookmarks(siteCol.id, arrayMove(ids, oldIndex, newIndex));
       } else {
         void moveSite(activeId, targetColId);
       }
       return;
     }
 
-    if (activeId.startsWith('collection-tab:')) {
-      const activeColId = activeId.slice('collection-tab:'.length);
-      const oldIndex = collections.findIndex((c) => c.id === activeColId);
+    if (activeId.startsWith('category-tab:')) {
+      const activeColId = activeId.slice('category-tab:'.length);
+      const oldIndex = categories.findIndex((c) => c.id === activeColId);
       if (oldIndex === -1) return;
 
       // Drop on a page arrow: move the tab one page over from its current
       // position — first slot when moving forward, last slot when moving
       // back — then show that page. Using the tab's own page (not the view)
       // keeps this correct after arrow-hover page flips.
-      if (overId === 'collection-page-prev' || overId === 'collection-page-next') {
-        const dir = overId === 'collection-page-prev' ? -1 : 1;
-        const originPage = Math.floor(oldIndex / COLLECTIONS_PER_PAGE);
+      if (overId === 'category-page-prev' || overId === 'category-page-next') {
+        const dir = overId === 'category-page-prev' ? -1 : 1;
+        const originPage = Math.floor(oldIndex / CATEGORIES_PER_PAGE);
         const targetPage = originPage + dir;
-        if (targetPage < 0 || targetPage > collectionPageCount - 1) return;
+        if (targetPage < 0 || targetPage > categoryPageCount - 1) return;
         const finalIndex =
           dir === 1
-            ? targetPage * COLLECTIONS_PER_PAGE
-            : targetPage * COLLECTIONS_PER_PAGE + COLLECTIONS_PER_PAGE - 1;
-        const next = collections.filter((_, i) => i !== oldIndex);
-        next.splice(Math.min(finalIndex, next.length), 0, collections[oldIndex]);
-        setCollections(next);
-        void reorderCollections(next.map((c) => c.id));
-        setCollectionPageIndex(targetPage);
+            ? targetPage * CATEGORIES_PER_PAGE
+            : targetPage * CATEGORIES_PER_PAGE + CATEGORIES_PER_PAGE - 1;
+        const next = categories.filter((_, i) => i !== oldIndex);
+        next.splice(Math.min(finalIndex, next.length), 0, categories[oldIndex]);
+        setCategories(next);
+        void reorderCategories(next.map((c) => c.id));
+        setCategoryPageIndex(targetPage);
         return;
       }
 
-      if (!overId.startsWith('collection-tab:')) return;
-      const newIndex = collections.findIndex((c) => `collection-tab:${c.id}` === overId);
+      if (!overId.startsWith('category-tab:')) return;
+      const newIndex = categories.findIndex((c) => `category-tab:${c.id}` === overId);
       if (newIndex !== -1 && oldIndex !== newIndex) {
-        const next = arrayMove(collections, oldIndex, newIndex);
-        setCollections(next);
-        void reorderCollections(next.map((c) => c.id));
-        setCollectionPageIndex(
-          Math.min(collectionPageCount - 1, Math.floor(newIndex / COLLECTIONS_PER_PAGE))
+        const next = arrayMove(categories, oldIndex, newIndex);
+        setCategories(next);
+        void reorderCategories(next.map((c) => c.id));
+        setCategoryPageIndex(
+          Math.min(categoryPageCount - 1, Math.floor(newIndex / CATEGORIES_PER_PAGE))
         );
       }
     }
@@ -772,16 +802,16 @@ function App() {
   };
 
   const findSiteEntry = (siteId: string) => {
-    for (const collection of collections) {
-      const site = collection.sites.find((item) => item.id === siteId);
-      if (site) return { site, collection };
+    for (const category of categories) {
+      const site = category.sites.find((item) => item.id === siteId);
+      if (site) return { site, category };
     }
     return null;
   };
 
   const openSiteMenu = (site: Site, x: number, y: number) => {
     const entry = findSiteEntry(site.id);
-    const source = entry?.collection;
+    const source = entry?.category;
     const items: ContextMenuEntry[] = [
       menuItem('open', 'Open website', () => openExternal(ensureHttpUrl(site.url)), {
         icon: ExternalLink,
@@ -811,38 +841,38 @@ function App() {
     });
   };
 
-  const openCollectionMenu = (collection: Collection, x: number, y: number) => {
-    const isActive = active === collection.id;
+  const openCategoryMenu = (category: Category, x: number, y: number) => {
+    const isActive = active === category.id;
     openContextMenu({
       x,
       y,
-      title: collection.name,
-      font: collection.nameFont ?? collection.font ?? undefined,
+      title: category.name,
+      font: category.nameFont ?? category.font ?? undefined,
       items: [
         menuItem(
           'open',
-          isActive ? 'Close collection' : 'Open collection',
-          () => setActive(isActive ? null : collection.id),
+          isActive ? 'Close category' : 'Open category',
+          () => setActive(isActive ? null : category.id),
           { icon: Folder }
         ),
-        menuItem('rename', 'Rename collection', () => openCollectionModal(collection), {
+        menuItem('rename', 'Rename category', () => openCategoryModal(category), {
           icon: Pencil,
         }),
         menuItem(
           'settings',
-          'Collection settings',
+          'Category settings',
           () => {
-            setSettingsSection('collections');
+            setSettingsSection('categories');
             setModal('settings');
           },
           { icon: Settings }
         ),
         menuDivider,
-        menuItem('copy-name', 'Copy collection name', () => void copyText(collection.name), {
+        menuItem('copy-name', 'Copy category name', () => void copyText(category.name), {
           icon: Copy,
         }),
         menuDivider,
-        menuItem('delete', 'Delete collection', () => void deleteCollection(collection), {
+        menuItem('delete', 'Delete category', () => void deleteCategory(category), {
           icon: Trash2,
           danger: true,
         }),
@@ -1318,10 +1348,10 @@ function App() {
       items.push(
         menuItem('add-site', 'Add website', () => openSiteModal(), { icon: Plus }),
         menuItem(
-          'collection-settings',
-          'Collection settings',
+          'category-settings',
+          'Category settings',
           () => {
-            setSettingsSection('collections');
+            setSettingsSection('categories');
             setModal('settings');
           },
           { icon: Settings }
@@ -1330,7 +1360,7 @@ function App() {
     } else {
       items.push(
         menuItem('add-widget', 'Add widget', () => setWidgetPickerOpen(true), { icon: Plus }),
-        menuItem('new-collection', 'New collection', () => openCollectionModal(), {
+        menuItem('new-category', 'New category', () => openCategoryModal(), {
           icon: FolderPlus,
         })
       );
@@ -1357,7 +1387,7 @@ function App() {
   };
 
   const contextMenuDeps = {
-    collections,
+    categories,
     widgets,
     active,
     current,
@@ -1365,9 +1395,9 @@ function App() {
     isAuthenticated: !!user?.id,
     syncState: syncBadgeState,
     openSiteModal,
-    openCollectionModal,
+    openCategoryModal,
     openSiteMenu,
-    openCollectionMenu,
+    openCategoryMenu,
     openWidgetMenu,
     openSyncMenu,
     openSearchMenu,
@@ -1406,14 +1436,14 @@ function App() {
       if (marked) {
         const kind = marked.dataset.contextMenu;
         const siteId = marked.dataset.siteId;
-        const collectionId = marked.dataset.collectionId;
+        const categoryId = marked.dataset.categoryId;
         const widgetId = marked.dataset.widgetId;
         if (kind === 'site' || kind === 'search-result') {
           const entry = siteId
-            ? deps.collections
-                .map((collection) => ({
-                  collection,
-                  site: collection.sites.find((site) => site.id === siteId),
+            ? deps.categories
+                .map((category) => ({
+                  category,
+                  site: category.sites.find((site) => site.id === siteId),
                 }))
                 .find((item) => item.site)
             : null;
@@ -1421,10 +1451,10 @@ function App() {
             deps.openSiteMenu(entry.site, x, y);
             return;
           }
-        } else if (kind === 'collection') {
-          const collection = deps.collections.find((item) => item.id === collectionId);
-          if (collection) {
-            deps.openCollectionMenu(collection, x, y);
+        } else if (kind === 'category') {
+          const category = deps.categories.find((item) => item.id === categoryId);
+          if (category) {
+            deps.openCategoryMenu(category, x, y);
             return;
           }
         } else if (kind === 'dashboard-widget') {
@@ -1433,13 +1463,13 @@ function App() {
             deps.openWidgetMenu(widget, x, y);
             return;
           }
-        } else if (kind === 'add-collection') {
+        } else if (kind === 'add-category') {
           openContextMenu({
             x,
             y,
-            title: 'New collection',
+            title: 'New category',
             items: [
-              menuItem('new', 'New collection', () => deps.openCollectionModal(), {
+              menuItem('new', 'New category', () => deps.openCategoryModal(), {
                 icon: FolderPlus,
               }),
             ],
@@ -1449,14 +1479,14 @@ function App() {
           openContextMenu({
             x,
             y,
-            title: deps.current?.name ?? 'Collection',
+            title: deps.current?.name ?? 'Category',
             items: [
               menuItem('add', 'Add website', () => deps.openSiteModal(), { icon: Plus }),
               menuItem(
                 'settings',
-                'Collection settings',
+                'Category settings',
                 () => {
-                  deps.setSettingsSection('collections');
+                  deps.setSettingsSection('categories');
                   deps.setModal('settings');
                 },
                 { icon: Settings }
@@ -1473,7 +1503,7 @@ function App() {
               menuItem('dashboard', 'Go to dashboard', () => deps.setActive(null), {
                 icon: Home,
               }),
-              menuItem('new', 'New collection', () => deps.openCollectionModal(), {
+              menuItem('new', 'New category', () => deps.openCategoryModal(), {
                 icon: FolderPlus,
               }),
               menuItem(
@@ -1508,7 +1538,7 @@ function App() {
         return;
       }
       const button = target.closest<HTMLElement>('button, [role="button"]');
-      if (button && !button.classList.contains('collection-scroll-button')) {
+      if (button && !button.classList.contains('category-scroll-button')) {
         deps.openButtonMenu(button, x, y);
         return;
       }
@@ -1544,20 +1574,20 @@ function App() {
       onDragEnd={handleDragEnd}
     >
       <main className="app-root relative flex h-dvh w-full flex-col overflow-hidden text-[var(--text)]">
-        <CollectionStripMeasure page={collectionPageIndex} />
+        <CategoryStripMeasure page={categoryPageIndex} />
         <Topbar
-          collections={collections}
-          collectionsPerPage={COLLECTIONS_PER_PAGE}
-          collectionPage={collectionPageIndex}
-          collectionPageCount={collectionPageCount}
-          showAddCollection={showAddCollection}
-          activeCollectionId={active}
+          categories={categories}
+          categoriesPerPage={CATEGORIES_PER_PAGE}
+          categoryPage={categoryPageIndex}
+          categoryPageCount={categoryPageCount}
+          showAddCategory={showAddCategory}
+          activeCategoryId={active}
           accentColor="var(--accent)"
           isAuthenticated={!!user?.id}
           syncState={syncBadgeState}
-          onPageChange={setCollectionPageIndex}
-          onSelectCollection={setActive}
-          onAddCollection={() => openCollectionModal()}
+          onPageChange={setCategoryPageIndex}
+          onSelectCategory={setActive}
+          onAddCategory={() => openCategoryModal()}
           onOpenDataSettings={() => {
             setSettingsSection('data');
             setModal('settings');
@@ -1670,11 +1700,11 @@ function App() {
         ) : (
           <section
             ref={viewRef}
-            className="collection-page mx-auto flex min-h-[calc(100vh-122px)] w-[calc(100%-64px)] flex-1 flex-col pt-6 pb-4 max-[760px]:min-h-[calc(100vh-111px)] max-[760px]:w-[calc(100%-32px)] max-[760px]:pt-4 max-[760px]:pb-[10px] max-[430px]:w-[calc(100%-24px)] max-[430px]:pt-3"
+            className="category-page mx-auto flex min-h-[calc(100vh-122px)] w-[calc(100%-64px)] flex-1 flex-col pt-6 pb-4 max-[760px]:min-h-[calc(100vh-111px)] max-[760px]:w-[calc(100%-32px)] max-[760px]:pt-4 max-[760px]:pb-[10px] max-[430px]:w-[calc(100%-24px)] max-[430px]:pt-3"
             style={
               {
-                '--collection-color': current.color || 'var(--accent)',
-                '--collection-font': current.cardFont
+                '--category-color': current.color || 'var(--accent)',
+                '--category-font': current.cardFont
                   ? `'${current.cardFont}', sans-serif`
                   : current.font
                     ? `'${current.font}', sans-serif`
@@ -1694,13 +1724,13 @@ function App() {
                 }}
               />
             )}
-            <CollectionGrid
-              collection={current}
+            <CategoryGrid
+              category={current}
               onMenu={(site, rect) => openSiteMenu(site, rect.right, rect.bottom)}
               onAdd={() => openSiteModal()}
             />
             <button
-              className="settings-fab collection-settings-fab"
+              className="settings-fab category-settings-fab"
               aria-label="Open settings"
               title="Settings"
               onClick={() => {
@@ -1726,8 +1756,8 @@ function App() {
               role="dialog"
               aria-modal="true"
               aria-label={
-                modal === 'collection'
-                  ? 'Collection'
+                modal === 'category'
+                  ? 'Category'
                   : modal === 'site'
                     ? 'Website shortcut'
                     : 'Settings'
@@ -1740,23 +1770,23 @@ function App() {
               >
                 <X size={17} />
               </button>
-              {modal === 'collection' && (
-                <CollectionModal
-                  isEditing={!!editingCollection}
-                  collectionName={newCollection}
-                  collectionColor={newCollectionColor}
+              {modal === 'category' && (
+                <CategoryModal
+                  isEditing={!!editingCategory}
+                  categoryName={newCategory}
+                  categoryColor={newCategoryColor}
                   defaultAccent={systemAccentColor()}
                   accentPalette={siteConfig.accentPalette}
-                  onNameChange={setNewCollection}
-                  onColorChange={setNewCollectionColor}
-                  onSave={() => void saveCollection()}
+                  onNameChange={setNewCategory}
+                  onColorChange={setNewCategoryColor}
+                  onSave={() => void saveCategory()}
                   onCancel={() => setModal(null)}
                 />
               )}
               {modal === 'site' && (
                 <SiteModal
                   isEditing={!!editing && !siteModalWidgetId}
-                  collectionName={siteModalWidgetId ? 'LIST' : current?.name}
+                  categoryName={siteModalWidgetId ? 'LIST' : current?.name}
                   siteName={newName}
                   siteUrl={newUrl}
                   onNameChange={setNewName}
@@ -1778,13 +1808,17 @@ function App() {
         )}
 
         {onboardingOpen && (
-          <OnboardingModal onDismiss={dismissOnboarding} onOpenGuide={openUserGuide} />
+          <OnboardingModal
+            onDismiss={dismissOnboarding}
+            onOpenGuide={openUserGuide}
+            onStart={startWorkspace}
+          />
         )}
         {authModalOpen && (
           <div
             ref={authAnimRef}
             className="overlay auth-overlay"
-            onMouseDown={(e) => e.target === e.currentTarget && setAuthModalOpen(false)}
+            onMouseDown={(e) => e.target === e.currentTarget && closeAuthPrompt()}
           >
             <div
               ref={authDialogRef}
@@ -1794,11 +1828,7 @@ function App() {
               aria-modal="true"
               aria-label="Sign in"
             >
-              <button
-                className="modal-close"
-                onClick={() => setAuthModalOpen(false)}
-                aria-label="Close"
-              >
+              <button className="modal-close" onClick={closeAuthPrompt} aria-label="Close">
                 <X size={17} />
               </button>
               <AuthScreen />
@@ -1813,28 +1843,28 @@ function App() {
         >
           {draggedSite ? (
             <SiteDragPreview site={draggedSite} />
-          ) : draggedCollection ? (
+          ) : draggedCategory ? (
             <button
               type="button"
-              className={`collection-tab collection-drag-ghost ${active === draggedCollection.id ? 'selected' : ''}`}
+              className={`category-tab category-drag-ghost ${active === draggedCategory.id ? 'selected' : ''}`}
               style={
                 {
                   width: dragGhostSize?.width,
                   height: dragGhostSize?.height,
                   pointerEvents: 'none',
-                  '--collection-tab-color': draggedCollection.color || 'var(--accent)',
-                  '--collection-name-font': draggedCollection.nameFont
-                    ? `'${draggedCollection.nameFont}', sans-serif`
-                    : draggedCollection.font
-                      ? `'${draggedCollection.font}', sans-serif'`
+                  '--category-tab-color': draggedCategory.color || 'var(--accent)',
+                  '--category-name-font': draggedCategory.nameFont
+                    ? `'${draggedCategory.nameFont}', sans-serif`
+                    : draggedCategory.font
+                      ? `'${draggedCategory.font}', sans-serif'`
                       : 'var(--ui-font)',
-                  '--collection-title-size': `${draggedCollection.titleFontSize ?? 16}px`,
+                  '--category-title-size': `${draggedCategory.titleFontSize ?? 16}px`,
                 } as React.CSSProperties
               }
-              title={draggedCollection.name}
+              title={draggedCategory.name}
               tabIndex={-1}
             >
-              <span className="tab-name">{draggedCollection.name}</span>
+              <span className="tab-name">{draggedCategory.name}</span>
             </button>
           ) : null}
         </DragOverlay>

@@ -26,10 +26,11 @@ export function applyUserSettingsToDom(
   if (s?.backgroundMode === 'solid' && s.backgroundColor1) {
     root.style.setProperty('--canvas-background', s.backgroundColor1);
   } else if (s?.backgroundMode === 'gradient') {
-    root.style.setProperty(
-      '--canvas-background',
-      `linear-gradient(135deg, ${s.backgroundColor1 ?? '#0b0d10'}, ${s.backgroundColor2 ?? '#1c1f26'})`
-    );
+    const stops =
+      Array.isArray(s.backgroundColors) && s.backgroundColors.length >= 2
+        ? s.backgroundColors
+        : [s.backgroundColor1 ?? '#0b0d10', s.backgroundColor2 ?? '#1c1f26'];
+    root.style.setProperty('--canvas-background', `linear-gradient(135deg, ${stops.join(', ')})`);
   } else if (s?.backgroundMode === 'image' || s?.backgroundMode === 'upload') {
     root.style.setProperty(
       '--canvas-background',
@@ -60,6 +61,19 @@ export function userSettingsWithSiteDefaults(
 ): UserSettings {
   const accent = HEX_COLOR.test(siteConfig.defaultAccent) ? siteConfig.defaultAccent : null;
   const backgroundMode = settings?.backgroundMode ?? siteConfig.defaultBackground;
+  // Multi-stop gradient defaults apply only while the user hasn't pinned any
+  // background color of their own; an explicit user backgroundColors array or
+  // color1/color2 override wins.
+  const userHasBackgroundOverride =
+    settings?.backgroundColor1 != null || settings?.backgroundColor2 != null;
+  const backgroundColors =
+    settings?.backgroundColors && settings.backgroundColors.length >= 2
+      ? settings.backgroundColors
+      : !userHasBackgroundOverride &&
+          Array.isArray(siteConfig.defaultColors) &&
+          siteConfig.defaultColors.length >= 2
+        ? siteConfig.defaultColors
+        : null;
   const backgroundImage =
     settings?.backgroundImage ??
     (backgroundMode === 'image' && siteConfig.defaultImage
@@ -71,6 +85,7 @@ export function userSettingsWithSiteDefaults(
     backgroundMode,
     backgroundColor1: settings?.backgroundColor1 ?? (siteConfig.defaultColor1 || null),
     backgroundColor2: settings?.backgroundColor2 ?? (siteConfig.defaultColor2 || null),
+    backgroundColors,
     backgroundImage,
     fontFamily: settings?.fontFamily ?? (siteConfig.defaultFont || null),
     uiSize: settings?.uiSize ?? SITE_FONT_SIZE_TO_UI_SIZE[siteConfig.defaultFontSize] ?? 'medium',

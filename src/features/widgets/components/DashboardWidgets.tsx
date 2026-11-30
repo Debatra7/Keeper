@@ -133,6 +133,71 @@ export function DashboardWidgets({
     duration: 0.3,
     stagger: 0.05,
   });
+
+  // Widget rects are stored in px, so a viewport/container resize can leave
+  // them outside the shrunken bounds. Re-clamp every widget into the
+  // container (position and, for fixed-size widgets, size) and persist the
+  // result once the resize settles.
+  const widgetsRef = useRef(widgets);
+  const onUpdateRef = useRef(onUpdate);
+  useEffect(() => {
+    widgetsRef.current = widgets;
+    onUpdateRef.current = onUpdate;
+  });
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const pending = new Map<string, WidgetRect>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      timer = undefined;
+      pending.forEach((rect, id) => onUpdateRef.current(id, rect));
+      pending.clear();
+    };
+    const ro = new ResizeObserver(() => {
+      const bounds = el.getBoundingClientRect();
+      el.querySelectorAll<HTMLElement>('.dashboard-widget').forEach((node) => {
+        const id = node.dataset.widgetId;
+        const widget = id ? widgetsRef.current.find((w) => w.id === id) : undefined;
+        if (!id || !widget) return;
+        const isSearch = widget.type === 'search';
+        let width = node.offsetWidth;
+        let height = node.offsetHeight;
+        if (!isSearch) {
+          const minW = widget.type === 'calendar' ? 200 : 170;
+          const minH = widget.type === 'calendar' ? 210 : widget.type === 'list' ? 130 : 100;
+          width = Math.max(clamp(width, 0, bounds.width), Math.min(minW, bounds.width));
+          height = Math.max(clamp(height, 0, bounds.height), Math.min(minH, bounds.height));
+        }
+        const x = clamp(node.offsetLeft, 0, Math.max(0, bounds.width - width));
+        const y = clamp(node.offsetTop, 0, Math.max(0, bounds.height - height));
+        const resized = !isSearch && (width !== node.offsetWidth || height !== node.offsetHeight);
+        if (x === node.offsetLeft && y === node.offsetTop && !resized) return;
+        node.style.left = `${x}px`;
+        node.style.top = `${y}px`;
+        if (resized) {
+          node.style.width = `${width}px`;
+          node.style.height = `${height}px`;
+        }
+        pending.set(id, {
+          x: Math.round(x),
+          y: Math.round(y),
+          w: Math.round(isSearch ? node.offsetWidth : width),
+          h: Math.round(isSearch ? node.offsetHeight : height),
+        });
+      });
+      if (pending.size) {
+        clearTimeout(timer);
+        timer = setTimeout(flush, 200);
+      }
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      clearTimeout(timer);
+      flush();
+    };
+  }, []);
   return (
     <div ref={gridRef} className="dashboard-widgets">
       {widgets.map((w) => (

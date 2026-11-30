@@ -13,7 +13,7 @@ import {
 import type { EntityType } from '../../shared/types/domain';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -81,7 +81,7 @@ describe('mutation queue', () => {
   it('clearPendingForEntities removes only matching rows', async () => {
     const a = mutation('bookmark', 'x1');
     const b = mutation('bookmark', 'x2');
-    const c = mutation('collection', 'x1');
+    const c = mutation('category', 'x1');
     await enqueueMutation(a);
     await enqueueMutation(b);
     await enqueueMutation(c);

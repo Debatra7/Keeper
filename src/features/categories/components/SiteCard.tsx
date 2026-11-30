@@ -23,18 +23,18 @@ const faviconFor = (url: string) => {
 
 export function SortableSiteCard({
   site,
-  collectionId,
+  categoryId,
   index,
   onMenu,
 }: {
   site: Site;
-  collectionId: string;
+  categoryId: string;
   index: number;
   onMenu: (site: Site, rect: DOMRect) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: site.id,
-    data: { type: 'site', collectionId },
+    data: { type: 'site', categoryId },
     transition: { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
   });
   return (
@@ -50,7 +50,7 @@ export function SortableSiteCard({
       className={`site-card relative h-auto aspect-square overflow-hidden rounded-[10px] ${isDragging ? 'is-dragging' : ''}`}
       data-context-menu="site"
       data-site-id={site.id}
-      data-collection-id={collectionId}
+      data-category-id={categoryId}
       {...attributes}
       {...listeners}
     >

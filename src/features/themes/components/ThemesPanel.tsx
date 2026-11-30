@@ -9,6 +9,7 @@ import {
   type TransferManifest,
 } from '../../import-export/service';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
+import { track } from '../../analytics/service';
 import { useToast } from '../../../shared/components/Toast';
 import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import { canCreate } from '../../entitlements/service';
@@ -29,6 +30,7 @@ const THEME_KEYS = [
   'backgroundMode',
   'backgroundColor1',
   'backgroundColor2',
+  'backgroundColors',
   'backgroundImage',
   'fontFamily',
   'uiSize',
@@ -78,6 +80,7 @@ export function ThemesPanel() {
       backgroundMode: d.backgroundMode ?? null,
       backgroundColor1: d.backgroundColor1 ?? null,
       backgroundColor2: d.backgroundColor2 ?? null,
+      backgroundColors: d.backgroundColors ?? null,
       backgroundImage: d.backgroundImage ?? null,
       fontFamily: d.fontFamily ?? null,
       uiSize: d.uiSize ?? null,
@@ -88,6 +91,7 @@ export function ThemesPanel() {
       timeFormat: d.timeFormat ?? null,
       dateStyle: d.dateStyle ?? null,
     });
+    void track('theme_applied', { source: 'themes' });
     toast('success', `Applied "${t.name}"`);
   };
 

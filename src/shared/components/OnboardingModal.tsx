@@ -6,9 +6,11 @@ import { useGsapOverlay } from '../hooks/useGsap';
 interface OnboardingModalProps {
   onDismiss: () => void;
   onOpenGuide: () => void;
+  /** Seeds the starter workspace, then dismisses. */
+  onStart: () => void;
 }
 
-export function OnboardingModal({ onDismiss, onOpenGuide }: OnboardingModalProps) {
+export function OnboardingModal({ onDismiss, onOpenGuide, onStart }: OnboardingModalProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const overlayRef = useGsapOverlay<HTMLDivElement>();
   useFocusTrap(dialogRef, true);
@@ -36,14 +38,14 @@ export function OnboardingModal({ onDismiss, onOpenGuide }: OnboardingModalProps
           <li>
             <FolderPlus size={17} />
             <span>
-              <strong>Collections</strong>Group websites by work, interests, or anything you like.
+              <strong>Categories</strong>Group websites by work, interests, or anything you like.
             </span>
           </li>
           <li>
             <Link2 size={17} />
             <span>
               <strong>Website shortcuts</strong>Save a name and address, then open it from your
-              collection.
+              category.
             </span>
           </li>
           <li>
@@ -65,8 +67,8 @@ export function OnboardingModal({ onDismiss, onOpenGuide }: OnboardingModalProps
           <button className="onboarding-guide-btn" onClick={onOpenGuide}>
             <BookOpen size={14} /> User guide
           </button>
-          <button className="primary-button" onClick={onDismiss}>
-            Get started <ArrowUpRight size={15} />
+          <button className="primary-button" onClick={onStart}>
+            Start with default workspace <ArrowUpRight size={15} />
           </button>
         </div>
       </section>

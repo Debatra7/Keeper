@@ -3,11 +3,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../../infrastructure/local-store/db';
 import {
   exportWorkspace,
-  exportCollections,
+  exportCategories,
   importManifest,
   importBrowserHtml,
   readJsonFile,
-  selectManifestCollections,
+  selectManifestCategories,
+  manifestCategories,
   MAX_FILE_BYTES,
   type ImportResult,
   type TransferManifest,
@@ -18,7 +19,7 @@ import { Select, dropdownMenuSurfaceClass } from '../../../shared/components/Sel
 import { track } from '../../analytics/service';
 import { Check, CheckCheck, ChevronDown, Download, FileUp, Folder, Upload, X } from 'lucide-react';
 
-// Import/export panel (spec §11): workspace/collection/theme files + browser
+// Import/export panel (spec §11): workspace/category/theme files + browser
 // bookmark HTML import with preview, dedupe and result reporting.
 
 const colKey = (raw: unknown) => {
@@ -27,20 +28,20 @@ const colKey = (raw: unknown) => {
 };
 const colLabel = (raw: unknown) => {
   const c = raw as Record<string, any>;
-  return String(c.name ?? c.id ?? 'Unnamed collection');
+  return String(c.name ?? c.id ?? 'Unnamed category');
 };
 
 const EXPORT_OPTIONS = [
   {
     value: 'workspace',
     label: 'Full workspace backup',
-    description: 'Collections, bookmarks, widgets, lists, themes',
+    description: 'Categories, bookmarks, widgets, lists, themes',
     icon: Download,
   },
   {
-    value: 'collections',
-    label: 'Selected collections',
-    description: 'Pick collections to bundle into one file',
+    value: 'categories',
+    label: 'Selected categories',
+    description: 'Pick categories to bundle into one file',
     icon: Folder,
   },
 ];
@@ -49,7 +50,7 @@ const IMPORT_OPTIONS = [
   {
     value: 'json',
     label: 'Keeper transfer file',
-    description: 'JSON workspace / collection / theme file',
+    description: 'JSON workspace / category / theme file',
     icon: Upload,
   },
   {
@@ -62,14 +63,14 @@ const IMPORT_OPTIONS = [
 
 export function TransferPanel({ onClose }: { onClose: () => void }) {
   const toast = useToast();
-  const collections = useLiveQuery(
-    () => db.collections.filter((c) => !c.deletedAt).sortBy('name'),
+  const categories = useLiveQuery(
+    () => db.categories.filter((c) => !c.deletedAt).sortBy('name'),
     []
   );
   const bookmarkCounts = useLiveQuery(async () => {
     const ms = await db.memberships.filter((m) => !m.deletedAt).toArray();
     const map = new Map<string, number>();
-    for (const m of ms) map.set(m.collectionId, (map.get(m.collectionId) ?? 0) + 1);
+    for (const m of ms) map.set(m.categoryId, (map.get(m.categoryId) ?? 0) + 1);
     return map;
   }, []);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -127,7 +128,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
       setLastResult(res);
       toast(
         'success',
-        `Imported: ${res.bookmarks} bookmarks, ${res.collections} collections, ${res.widgets} widgets`
+        `Imported: ${res.bookmarks} bookmarks, ${res.categories} categories, ${res.widgets} widgets`
       );
       void track('import_completed', {
         kind: manifest.kind,
@@ -144,7 +145,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
   const pickManifest = async (file: File) => {
     try {
       const m = await readJsonFile(file);
-      const cols = Array.isArray(m.collections) ? m.collections : [];
+      const cols = manifestCategories(m);
       if (cols.length > 0) {
         setPendingImport({
           manifest: m,
@@ -160,7 +161,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
 
   const confirmImport = async () => {
     if (!pendingImport) return;
-    const filtered = selectManifestCollections(pendingImport.manifest, pendingImport.selected);
+    const filtered = selectManifestCategories(pendingImport.manifest, pendingImport.selected);
     setPendingImport(null);
     await runImport(filtered);
   };
@@ -168,8 +169,8 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
   const runExport = async () => {
     setBusy(true);
     try {
-      await exportCollections([...exportSel]);
-      toast('success', `${exportSel.size} collection(s) exported`);
+      await exportCategories([...exportSel]);
+      toast('success', `${exportSel.size} category(s) exported`);
       setExportOpen(false);
       setExportPickerOpen(false);
       setExportConfirmed(false);
@@ -198,7 +199,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
       setLastResult(res);
       setHtmlPreview(null);
       setHtmlFile(null);
-      toast('success', `Imported ${res.bookmarks} bookmarks into ${res.collections} collections`);
+      toast('success', `Imported ${res.bookmarks} bookmarks into ${res.categories} categories`);
       void track('import_completed', {
         kind: 'browser_html',
         bookmarks: res.bookmarks,
@@ -211,20 +212,20 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const importCols = pendingImport?.manifest.collections ?? [];
+  const importCols = pendingImport ? manifestCategories(pendingImport.manifest) : [];
 
   return (
     <div className="mx-auto max-w-xl p-2">
       <div className="settings-section">
         <div className="settings-title">EXPORT</div>
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Export as
           <Select
             className="mt-2"
             value=""
             onChange={(v) => {
               if (v === 'workspace') void exportWorkspace();
-              else if (v === 'collections') setExportPickerOpen(true);
+              else if (v === 'categories') setExportPickerOpen(true);
             }}
             disabled={busy}
             aria-label="Export options"
@@ -243,20 +244,20 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
               <div className="flex items-center gap-3">
                 <Download size={18} className="text-[var(--accent)]" />
                 <div className="text-[calc(13.5px_*_var(--font-scale,_1))] font-semibold">
-                  Export collections
+                  Export categories
                 </div>
               </div>
               <button
                 type="button"
                 className="btn ghost !min-h-6 !px-2"
                 onClick={() => setExportPickerOpen(false)}
-                aria-label="Close collection export"
+                aria-label="Close category export"
               >
                 <X size={13} />
               </button>
             </div>
             <p className="mb-3 text-[calc(11.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
-              Pick one or more collections — they are bundled into a single portable file.
+              Pick one or more categories — they are bundled into a single portable file.
             </p>
             <div className="relative" ref={exportWrapRef}>
               <button
@@ -274,11 +275,11 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                         {exportSel.size}
                       </span>
                       <span className="truncate">
-                        {exportSel.size} collection{exportSel.size > 1 ? 's' : ''} selected
+                        {exportSel.size} category{exportSel.size > 1 ? 's' : ''} selected
                       </span>
                     </>
                   ) : (
-                    <span className="text-[var(--muted)]">Select collections to export</span>
+                    <span className="text-[var(--muted)]">Select categories to export</span>
                   )}
                 </span>
                 <ChevronDown
@@ -290,19 +291,19 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                 <div
                   role="listbox"
                   aria-multiselectable="true"
-                  aria-label="Collections to export"
+                  aria-label="Categories to export"
                   className={`mt-1.5 overflow-hidden p-1 ${dropdownMenuSurfaceClass}`}
                 >
                   <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-1.5">
                     <span className="text-[calc(10.5px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                      Collections
+                      Categories
                     </span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         className="btn ghost !min-h-6 !px-2 !text-[calc(10.5px_*_var(--font-scale,_1))]"
                         onClick={() => {
-                          setExportSel(new Set((collections ?? []).map((c) => c.id)));
+                          setExportSel(new Set((categories ?? []).map((c) => c.id)));
                           setExportConfirmed(false);
                         }}
                       >
@@ -321,12 +322,12 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
                     </div>
                   </div>
                   <div className="max-h-56 overflow-y-auto p-1">
-                    {(collections ?? []).length === 0 && (
+                    {(categories ?? []).length === 0 && (
                       <div className="px-3 py-4 text-center text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
-                        No collections yet — create one first.
+                        No categories yet — create one first.
                       </div>
                     )}
-                    {(collections ?? []).map((c) => {
+                    {(categories ?? []).map((c) => {
                       const checked = exportSel.has(c.id);
                       return (
                         <label
@@ -386,7 +387,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
             {exportConfirmed && exportSel.size > 0 && (
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
                 <span className="text-[calc(11.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
-                  {exportSel.size} collection{exportSel.size > 1 ? 's' : ''} selected
+                  {exportSel.size} category{exportSel.size > 1 ? 's' : ''} selected
                 </span>
                 <button
                   type="button"
@@ -404,7 +405,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
 
       <div className="settings-section">
         <div className="settings-title">IMPORT</div>
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Import from
           <Select
             className="mt-2"
@@ -453,10 +454,10 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
       {pendingImport && (
         <div className="panel mt-4 p-4">
           <div className="mb-1 text-[calc(13px_*_var(--font-scale,_1))] font-semibold">
-            Import collections
+            Import categories
           </div>
           <p className="mb-3 text-[calc(11.5px_*_var(--font-scale,_1))] text-[var(--muted)]">
-            This file contains {importCols.length} collection
+            This file contains {importCols.length} category
             {importCols.length > 1 ? 's' : ''} — choose which to import.
           </p>
           <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
@@ -558,7 +559,7 @@ export function TransferPanel({ onClose }: { onClose: () => void }) {
         <div className="panel mt-4 p-4 text-[calc(12.5px_*_var(--font-scale,_1))]">
           <div className="mb-1 font-semibold">Last import result</div>
           <div className="text-[var(--muted)]">
-            {lastResult.bookmarks} bookmarks · {lastResult.collections} collections ·{' '}
+            {lastResult.bookmarks} bookmarks · {lastResult.categories} categories ·{' '}
             {lastResult.widgets} widgets · {lastResult.lists} lists · {lastResult.items} items ·{' '}
             {lastResult.themes} themes · {lastResult.skipped} skipped
           </div>

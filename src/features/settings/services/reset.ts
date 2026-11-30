@@ -6,7 +6,7 @@ import {
   withoutMutationActivity,
 } from '../../../infrastructure/sync-engine/engine';
 import { logActivity } from '../../activity/service';
-import { uuid } from '../../../shared/utilities/core';
+import { uuid, uuidFromKey } from '../../../shared/utilities/core';
 import type { EntityType } from '../../../shared/types/domain';
 
 // Delete data (Data → Account). Three scopes:
@@ -48,23 +48,6 @@ async function deleteCloudBackups(uid: string): Promise<void> {
 const del = (entityType: EntityType, entityId: string, data: Record<string, unknown> = {}) =>
   queueMutation({ mutationId: uuid(), entityType, entityId, op: 'delete', data });
 
-// keeper_apply_mutations requires entity_id to be a uuid (keeper_change_log
-// stores it as uuid), but user_data is keyed by a text data_key. The server
-// ignores entity_id for user_data deletes (it uses data.data_key), so derive
-// a stable uuid from the key — deterministic across retries and devices.
-function uuidFromKey(key: string): string {
-  const parts: string[] = [];
-  for (let round = 0; round < 4; round++) {
-    let h = (0x811c9dc5 ^ round) >>> 0;
-    for (let i = 0; i < key.length; i++) {
-      h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
-    }
-    parts.push(h.toString(16).padStart(8, '0'));
-  }
-  const hex = parts.join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
 /** Repair user_data tombstones queued before entityId became a uuid. */
 async function repairQueuedUserDataMutations(): Promise<void> {
   const stale = await db.mutations.where('entityType').equals('user_data').toArray();
@@ -83,10 +66,10 @@ async function wipeCloudWorkspace(uid: string): Promise<void> {
   if (!snap) return;
   const rows = (k: string) => (Array.isArray(snap[k]) ? snap[k] : []) as Record<string, any>[];
 
-  for (const c of rows('collections')) await del('collection', String(c.id));
+  for (const c of rows('categories')) await del('category', String(c.id));
   for (const b of rows('bookmarks')) await del('bookmark', String(b.id));
   for (const m of rows('memberships')) {
-    await del('membership', String(m.bookmark_id), { collection_id: m.collection_id });
+    await del('membership', String(m.bookmark_id), { category_id: m.category_id });
   }
   for (const w of rows('widgets')) await del('widget', String(w.id));
   for (const d of rows('widget_data')) {

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { WallpaperTile } from './WallpaperTile';
 
 type WallpaperPickerProps = {
   urls: string[];
@@ -8,56 +9,6 @@ type WallpaperPickerProps = {
   onSelect: (url: string) => void;
   onDelete: (url: string) => void;
 };
-
-function WallpaperPreview({
-  url,
-  selected,
-  refresh,
-  onSelect,
-  onDelete,
-}: {
-  url: string;
-  selected: boolean;
-  refresh: number;
-  onSelect: () => void;
-  onDelete: () => void;
-}) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [refresh]);
-  const previewUrl = new URL(url);
-  previewUrl.searchParams.set('_keeper_refresh', String(refresh));
-
-  return (
-    <div className={`wallpaper-tile ${selected ? 'selected' : ''}`}>
-      <button
-        type="button"
-        className="wallpaper-select"
-        aria-label="Use this wallpaper"
-        aria-pressed={selected}
-        onClick={onSelect}
-      >
-        {failed ? (
-          <span className="wallpaper-image-fallback">Preview unavailable</span>
-        ) : (
-          <img
-            src={previewUrl.href}
-            alt="Wallpaper preview"
-            onError={() => setFailed(true)}
-            onLoad={() => setFailed(false)}
-          />
-        )}
-      </button>
-      <button
-        type="button"
-        className="wallpaper-delete"
-        aria-label="Delete saved wallpaper"
-        onClick={onDelete}
-      >
-        <Trash2 size={13} />
-      </button>
-    </div>
-  );
-}
 
 export function WallpaperPicker({
   urls,
@@ -80,11 +31,14 @@ export function WallpaperPicker({
     <div className="wallpaper-picker">
       <div className="wallpaper-gallery" aria-label={`Saved wallpapers, ${urls.length} of 25`}>
         {urls.map((url) => (
-          <WallpaperPreview
+          <WallpaperTile
             key={url}
-            url={url}
+            previewUrl={url}
             selected={selectedUrl === url}
-            refresh={refresh}
+            alt="Wallpaper preview"
+            ariaLabel="Use this wallpaper"
+            deleteAriaLabel="Delete saved wallpaper"
+            refreshKey={refresh}
             onSelect={() => onSelect(url)}
             onDelete={() => onDelete(url)}
           />

@@ -5,7 +5,7 @@ import { ExternalLink, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
 import { BookmarkForm } from './BookmarkForm';
 import {
   deleteBookmark,
-  removeFromCollection,
+  removeFromCategory,
   setMembershipState,
 } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
@@ -22,7 +22,7 @@ interface Row {
   sortOrder: number;
 }
 
-export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
+export function BookmarkGrid({ categoryId }: { categoryId?: string }) {
   const { isAnonymous, refreshLimits } = useWorkspace();
   const toast = useToast();
   const confirm = useConfirm();
@@ -32,12 +32,12 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
   const rows = useLiveQuery(async (): Promise<Row[]> => {
     const bookmarks = await db.bookmarks.filter((b) => !b.deletedAt).toArray();
     const bmap = new Map(bookmarks.map((b) => [b.id, b]));
-    if (!collectionId) {
+    if (!categoryId) {
       return bookmarks.map((b) => ({ bookmark: b, pinned: false, sortOrder: 0 }));
     }
     const ms = await db.memberships
-      .where('collectionId')
-      .equals(collectionId)
+      .where('categoryId')
+      .equals(categoryId)
       .filter((m) => !m.deletedAt)
       .toArray();
     return ms
@@ -48,11 +48,11 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
           : [];
       })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder);
-  }, [collectionId]);
+  }, [categoryId]);
 
-  const collectionName = useLiveQuery(
-    () => (collectionId ? db.collections.get(collectionId) : undefined),
-    [collectionId]
+  const categoryName = useLiveQuery(
+    () => (categoryId ? db.categories.get(categoryId) : undefined),
+    [categoryId]
   );
 
   const add = async () => {
@@ -81,13 +81,13 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
   };
 
   const unpin = async (row: Row) => {
-    if (!collectionId || !row.membershipId) return;
-    await setMembershipState(row.bookmark.id, collectionId, { isPinned: !row.pinned });
+    if (!categoryId || !row.membershipId) return;
+    await setMembershipState(row.bookmark.id, categoryId, { isPinned: !row.pinned });
   };
 
   const detach = async (row: Row) => {
-    if (!collectionId) return;
-    await removeFromCollection(row.bookmark.id, collectionId);
+    if (!categoryId) return;
+    await removeFromCategory(row.bookmark.id, categoryId);
   };
 
   return (
@@ -95,11 +95,11 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h2 className="text-[calc(19px_*_var(--font-scale,_1))] font-semibold">
-            {collectionId ? (collectionName?.name ?? 'Collection') : 'All bookmarks'}
+            {categoryId ? (categoryName?.name ?? 'Category') : 'All bookmarks'}
           </h2>
-          {collectionName?.description && (
+          {categoryName?.description && (
             <p className="mt-0.5 text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
-              {collectionName.description}
+              {categoryName.description}
             </p>
           )}
         </div>
@@ -162,11 +162,11 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
               </div>
             )}
             <div className="mt-2.5 flex items-center gap-1 border-t border-[var(--line)] pt-2">
-              {collectionId && (
+              {categoryId && (
                 <button
                   className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
                   onClick={() => void unpin(row)}
-                  title={row.pinned ? 'Unpin' : 'Pin in this collection'}
+                  title={row.pinned ? 'Unpin' : 'Pin in this category'}
                 >
                   <Pin
                     size={12}
@@ -183,16 +183,16 @@ export function BookmarkGrid({ collectionId }: { collectionId?: string }) {
               >
                 <Pencil size={12} />
               </button>
-              {collectionId && (
+              {categoryId && (
                 <button
                   className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))]"
                   onClick={() => void detach(row)}
-                  title="Remove from collection"
+                  title="Remove from category"
                 >
                   <Trash2 size={12} />
                 </button>
               )}
-              {!collectionId && (
+              {!categoryId && (
                 <button
                   className="btn ghost !min-h-7 !px-2 !text-[calc(11px_*_var(--font-scale,_1))] text-[var(--danger)]"
                   onClick={() => void remove(row.bookmark)}

@@ -2,6 +2,7 @@ import { isSupabaseConfigured, supabase } from '../../infrastructure/supabase/cl
 import { queueMutation } from '../../infrastructure/sync-engine/engine';
 import { uuid } from '../../shared/utilities/core';
 import { getLimits } from '../entitlements/service';
+import { track, trackTelemetry } from '../analytics/service';
 
 // Asset uploads (spec §9): private bucket, entitlement-gated, UUID references.
 // Feature data stores {type:'upload', asset_id} — never signed URLs.
@@ -49,7 +50,13 @@ export async function uploadAsset(
     contentType: file.type,
     upsert: false,
   });
-  if (upErr) throw upErr;
+  if (upErr) {
+    void trackTelemetry('asset_upload_failed', {
+      error_code: upErr.message?.slice(0, 100),
+      dimensions: { asset_type: assetType },
+    });
+    throw upErr;
+  }
 
   // register via sync mutation so it lands in change log + other devices
   await queueMutation({
@@ -67,6 +74,7 @@ export async function uploadAsset(
     },
   });
 
+  void track('asset_uploaded', { asset_type: assetType });
   return { id: assetId, path };
 }
 

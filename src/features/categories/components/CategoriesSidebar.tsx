@@ -3,40 +3,40 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../../infrastructure/local-store/db';
 import { LayoutDashboard, Plus, Pencil } from 'lucide-react';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
-import { CollectionForm } from './CollectionForm';
+import { CategoryForm } from './CategoryForm';
 import { cn } from '../../../shared/utilities/core';
 import { canCreate } from '../../entitlements/service';
 import { useToast } from '../../../shared/components/Toast';
 import { requestSignIn } from '../../../shared/utilities/authPrompt';
-import type { Collection } from '../../../shared/types/domain';
+import type { Category } from '../../../shared/types/domain';
 
-export function CollectionsSidebar() {
+export function CategoriesSidebar() {
   const { view, navigate, isAnonymous, refreshLimits } = useWorkspace();
   const toast = useToast();
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<Collection | null>(null);
+  const [editing, setEditing] = useState<Category | null>(null);
 
-  const collections = useLiveQuery(
-    () => db.collections.filter((c) => !c.deletedAt).sortBy('sortOrder'),
+  const categories = useLiveQuery(
+    () => db.categories.filter((c) => !c.deletedAt).sortBy('sortOrder'),
     []
   );
   const counts = useLiveQuery(async () => {
     const ms = await db.memberships.filter((m) => !m.deletedAt).toArray();
     const map = new Map<string, number>();
-    for (const m of ms) map.set(m.collectionId, (map.get(m.collectionId) ?? 0) + 1);
+    for (const m of ms) map.set(m.categoryId, (map.get(m.categoryId) ?? 0) + 1);
     return map;
   }, []);
 
   const sorted = useMemo(
     () =>
-      [...(collections ?? [])].sort(
+      [...(categories ?? [])].sort(
         (a, b) => Number(b.isPinned) - Number(a.isPinned) || a.sortOrder - b.sortOrder
       ),
-    [collections]
+    [categories]
   );
 
   const add = async () => {
-    const check = await canCreate('collections', isAnonymous);
+    const check = await canCreate('categories', isAnonymous);
     if (!check.ok) {
       toast('warning', `${check.reason}. Sign in to create more.`, {
         label: 'Sign in',
@@ -51,7 +51,7 @@ export function CollectionsSidebar() {
   return (
     <aside className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-[var(--line)] p-3 max-md:w-full max-md:flex-row max-md:overflow-x-auto max-md:border-r-0 max-md:border-b">
       <button
-        className={cn('collection-tab', view.type === 'dashboard' && 'selected')}
+        className={cn('category-tab', view.type === 'dashboard' && 'selected')}
         onClick={() => navigate({ type: 'dashboard' })}
       >
         <LayoutDashboard size={15} /> Dashboard
@@ -61,10 +61,10 @@ export function CollectionsSidebar() {
         <div key={c.id} className="group relative">
           <button
             className={cn(
-              'collection-tab w-full',
-              view.type === 'collection' && view.id === c.id && 'selected'
+              'category-tab w-full',
+              view.type === 'category' && view.id === c.id && 'selected'
             )}
-            onClick={() => navigate({ type: 'collection', id: c.id })}
+            onClick={() => navigate({ type: 'category', id: c.id })}
           >
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -87,16 +87,16 @@ export function CollectionsSidebar() {
           </button>
         </div>
       ))}
-      <button className="collection-tab mt-1" onClick={() => void add()}>
-        <Plus size={15} /> New collection
+      <button className="category-tab mt-1" onClick={() => void add()}>
+        <Plus size={15} /> New category
       </button>
-      <CollectionForm
+      <CategoryForm
         open={formOpen}
         onClose={() => {
           setFormOpen(false);
           void refreshLimits();
         }}
-        collection={editing}
+        category={editing}
       />
     </aside>
   );

@@ -27,7 +27,7 @@ The authoritative product spec is `Keeper_V2_Final_Specification.md` (repo root 
 ```
 src/
   app/            routes, providers, layouts
-  features/       auth, workspace, collections, bookmarks, widgets, lists,
+  features/       auth, workspace, categories, bookmarks, widgets, lists,
                   themes, assets, import-export, sync, checkpoints, analytics,
                   notifications, settings, activity, entitlements
   shared/         components, hooks, utilities, validation, types, constants

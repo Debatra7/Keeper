@@ -4,6 +4,7 @@ import { saveBookmark, deleteBookmark } from '../../../infrastructure/local-stor
 import { useToast } from '../../../shared/components/Toast';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
 import { bookmarkSchema, parseOrThrow } from '../../../shared/validation/schemas';
+import { track } from '../../analytics/service';
 import type { Bookmark } from '../../../shared/types/domain';
 
 export function BookmarkForm({
@@ -42,6 +43,7 @@ export function BookmarkForm({
         icon: iconUrl ? { type: 'url', url: iconUrl } : null,
       });
       await saveBookmark({ ...data, name: data.name, url: data.url }, bookmark?.id);
+      if (!bookmark) void track('bookmark_created', { source: 'form' });
       onClose();
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Invalid bookmark');

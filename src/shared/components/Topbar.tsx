@@ -2,18 +2,18 @@ import { useEffect, useRef } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable';
-import type { Collection } from '../types/ui';
-import { CollectionTab } from '../../features/collections/components/CollectionTab';
+import type { Category } from '../types/ui';
+import { CategoryTab } from '../../features/categories/components/CategoryTab';
 import { SyncStatusBadge } from './SyncStatusBadge';
 import { useGsapEnter } from '../hooks/useGsap';
 
 interface TopbarProps {
-  collections: Collection[];
-  collectionsPerPage: number;
-  collectionPage: number;
-  collectionPageCount: number;
-  showAddCollection: boolean;
-  activeCollectionId: string | null;
+  categories: Category[];
+  categoriesPerPage: number;
+  categoryPage: number;
+  categoryPageCount: number;
+  showAddCategory: boolean;
+  activeCategoryId: string | null;
   accentColor: string;
   isAuthenticated: boolean;
   syncState?: {
@@ -26,8 +26,8 @@ interface TopbarProps {
     deviceId: string;
   };
   onPageChange: (newPage: number) => void;
-  onSelectCollection: (id: string | null) => void;
-  onAddCollection: () => void;
+  onSelectCategory: (id: string | null) => void;
+  onAddCategory: () => void;
   onOpenDataSettings: () => void;
   onRequireAuth: () => void;
   onManualSync?: () => void;
@@ -61,18 +61,18 @@ function useArrowPageFlip(
 }
 
 export function Topbar({
-  collections,
-  collectionsPerPage,
-  collectionPage,
-  collectionPageCount,
-  showAddCollection,
-  activeCollectionId,
+  categories,
+  categoriesPerPage,
+  categoryPage,
+  categoryPageCount,
+  showAddCategory,
+  activeCategoryId,
   accentColor,
   isAuthenticated,
   syncState,
   onPageChange,
-  onSelectCollection,
-  onAddCollection,
+  onSelectCategory,
+  onAddCategory,
   onOpenDataSettings,
   onRequireAuth,
   onManualSync,
@@ -83,55 +83,55 @@ export function Topbar({
   // nearest slot of the adjacent page. They stay droppable even when the
   // button itself is disabled — hovering flips the view onto the edge page,
   // and the arrow must still accept the drop there.
-  const prevPageDrop = useDroppable({ id: 'collection-page-prev' });
-  const nextPageDrop = useDroppable({ id: 'collection-page-next' });
-  useArrowPageFlip(prevPageDrop.isOver, -1, collectionPage, collectionPageCount, onPageChange);
-  useArrowPageFlip(nextPageDrop.isOver, 1, collectionPage, collectionPageCount, onPageChange);
+  const prevPageDrop = useDroppable({ id: 'category-page-prev' });
+  const nextPageDrop = useDroppable({ id: 'category-page-next' });
+  useArrowPageFlip(prevPageDrop.isOver, -1, categoryPage, categoryPageCount, onPageChange);
+  useArrowPageFlip(nextPageDrop.isOver, 1, categoryPage, categoryPageCount, onPageChange);
 
   const boxAnimRef = useRef<HTMLDivElement | null>(null);
-  useGsapEnter(boxAnimRef, [collectionPage], { y: 5, duration: 0.2 });
+  useGsapEnter(boxAnimRef, [categoryPage], { y: 5, duration: 0.2 });
 
-  const pageStart = collectionPage * collectionsPerPage;
-  const pageCollections = collections.slice(pageStart, pageStart + collectionsPerPage);
+  const pageStart = categoryPage * categoriesPerPage;
+  const pageCategories = categories.slice(pageStart, pageStart + categoriesPerPage);
   const showNewOnPage =
-    showAddCollection && collectionPage === Math.floor(collections.length / collectionsPerPage);
+    showAddCategory && categoryPage === Math.floor(categories.length / categoriesPerPage);
 
   return (
     <header className="topbar dashboard-topbar relative z-[3] flex h-[76px] items-center border-b border-[var(--line)] bg-[rgba(12,13,16,0.62)] px-[5.1%] backdrop-blur-[22px] backdrop-saturate-[130%] max-[760px]:h-[65px] max-[760px]:px-[18px]">
-      <div className="collections-strip">
+      <div className="categories-strip">
         <button
           ref={prevPageDrop.setNodeRef}
-          className={`collection-scroll-button ${collectionPageCount > 1 ? 'shown' : ''} ${prevPageDrop.isOver ? 'drop-target' : ''}`}
-          aria-label="Previous collections page"
-          title="Previous collections page"
-          disabled={collectionPage === 0}
-          onClick={() => onPageChange(Math.max(0, collectionPage - 1))}
+          className={`category-scroll-button ${categoryPageCount > 1 ? 'shown' : ''} ${prevPageDrop.isOver ? 'drop-target' : ''}`}
+          aria-label="Previous categories page"
+          title="Previous categories page"
+          disabled={categoryPage === 0}
+          onClick={() => onPageChange(Math.max(0, categoryPage - 1))}
         >
           <ChevronLeft size={17} />
         </button>
-        <div ref={boxAnimRef} className="collection-box">
-          <nav className="collections-nav" aria-label="Collections">
+        <div ref={boxAnimRef} className="category-box">
+          <nav className="categories-nav" aria-label="Categories">
             <SortableContext
-              items={pageCollections.map((c) => `collection-tab:${c.id}`)}
+              items={pageCategories.map((c) => `category-tab:${c.id}`)}
               strategy={horizontalListSortingStrategy}
             >
-              {pageCollections.map((c) => (
-                <CollectionTab
+              {pageCategories.map((c) => (
+                <CategoryTab
                   key={c.id}
-                  collection={c}
-                  active={activeCollectionId === c.id}
+                  category={c}
+                  active={activeCategoryId === c.id}
                   accent={accentColor}
-                  onSelect={() => onSelectCollection(activeCollectionId === c.id ? null : c.id)}
+                  onSelect={() => onSelectCategory(activeCategoryId === c.id ? null : c.id)}
                 />
               ))}
             </SortableContext>
             {showNewOnPage && (
               <button
-                className="collection-tab add-collection-tab"
-                data-context-menu="add-collection"
-                aria-label="New collection"
-                title="New collection"
-                onClick={onAddCollection}
+                className="category-tab add-category-tab"
+                data-context-menu="add-category"
+                aria-label="New category"
+                title="New category"
+                onClick={onAddCategory}
               >
                 <Plus size={15} />
                 <span className="tab-name">New</span>
@@ -141,11 +141,11 @@ export function Topbar({
         </div>
         <button
           ref={nextPageDrop.setNodeRef}
-          className={`collection-scroll-button ${collectionPageCount > 1 ? 'shown' : ''} ${nextPageDrop.isOver ? 'drop-target' : ''}`}
-          aria-label="Next collections page"
-          title="Next collections page"
-          disabled={collectionPage >= collectionPageCount - 1}
-          onClick={() => onPageChange(Math.min(collectionPageCount - 1, collectionPage + 1))}
+          className={`category-scroll-button ${categoryPageCount > 1 ? 'shown' : ''} ${nextPageDrop.isOver ? 'drop-target' : ''}`}
+          aria-label="Next categories page"
+          title="Next categories page"
+          disabled={categoryPage >= categoryPageCount - 1}
+          onClick={() => onPageChange(Math.min(categoryPageCount - 1, categoryPage + 1))}
         >
           <ChevronRight size={17} />
         </button>

@@ -100,9 +100,9 @@ async function entityLabel(e: MutationActivity): Promise<{ noun: string; name: s
   const clip = (s: string | null | undefined) => (s ? `"${s.slice(0, 80)}"` : '');
   try {
     switch (e.entityType) {
-      case 'collection': {
-        const r = await db.collections.get(e.entityId);
-        return { noun: 'Collection', name: clip(r?.name) };
+      case 'category': {
+        const r = await db.categories.get(e.entityId);
+        return { noun: 'Category', name: clip(r?.name) };
       }
       case 'bookmark': {
         const r = await db.bookmarks.get(e.entityId);

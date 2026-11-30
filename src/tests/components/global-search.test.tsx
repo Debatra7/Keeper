@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { GlobalSearch } from '../../shared/components/GlobalSearch';
 import type { Site } from '../../shared/types/ui';
 
-const sites: (Site & { collection: string })[] = [
-  { id: '1', name: 'GitHub', url: 'https://github.com', collection: 'Dev' },
-  { id: '2', name: 'MDN Docs', url: 'https://developer.mozilla.org', collection: 'Docs' },
-  { id: '3', name: 'GitLab', url: 'https://gitlab.com', collection: 'Dev' },
+const sites: (Site & { category: string })[] = [
+  { id: '1', name: 'GitHub', url: 'https://github.com', category: 'Dev' },
+  { id: '2', name: 'MDN Docs', url: 'https://developer.mozilla.org', category: 'Docs' },
+  { id: '3', name: 'GitLab', url: 'https://gitlab.com', category: 'Dev' },
 ];
 
 function Harness({ variant = 'home' as 'home' | 'palette' }) {
@@ -34,7 +34,7 @@ describe('GlobalSearch', () => {
     openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
   });
 
-  it('filters sites by name, url, or collection (max 5)', () => {
+  it('filters sites by name, url, or category (max 5)', () => {
     render(<Harness />);
     const input = screen.getByRole('combobox');
     fireEvent.focus(input);
@@ -45,7 +45,7 @@ describe('GlobalSearch', () => {
     expect(screen.queryByText('MDN Docs')).not.toBeInTheDocument();
   });
 
-  it('matches on collection name too', () => {
+  it('matches on category name too', () => {
     render(<Harness />);
     const input = screen.getByRole('combobox');
     fireEvent.focus(input);

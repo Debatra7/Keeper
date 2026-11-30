@@ -51,12 +51,12 @@ import {
   clearActivity,
   initActivityLogging,
 } from '../../features/activity/service';
-import { track, flush } from '../../features/analytics/service';
+import { track, flush, trackTelemetry, flushTelemetry } from '../../features/analytics/service';
 import { queueMutation } from '../../infrastructure/sync-engine/engine';
 import { AUTOMATED_SYNC_KEY, DEVICE_ID_KEY, SYNC_ENABLED_KEY } from '../../shared/constants/config';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -231,7 +231,7 @@ describe('mutation activity -> activity log', () => {
       entityType: 'membership',
       entityId: 'bm-1',
       op: 'upsert',
-      data: { collection_id: 'c1' },
+      data: { category_id: 'c1' },
     });
     await queueMutation({
       mutationId: crypto.randomUUID(),
@@ -307,5 +307,38 @@ describe('analytics service', () => {
   it('does not call RPC with an empty queue', async () => {
     await flush();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('batches ops telemetry to keeper_submit_telemetry', async () => {
+    mocks.rpc.mockResolvedValue({});
+    await trackTelemetry('sync_push', { duration_ms: 120, dimensions: { sent: 3, failed: 0 } });
+    await trackTelemetry('asset_upload_failed', { error_code: 'storage_down' });
+    await flushTelemetry();
+
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      'keeper_submit_telemetry',
+      expect.objectContaining({
+        p_events: expect.arrayContaining([
+          expect.objectContaining({
+            event_name: 'sync_push',
+            duration_ms: 120,
+            dimensions: { sent: 3, failed: 0 },
+          }),
+          expect.objectContaining({
+            event_name: 'asset_upload_failed',
+            error_code: 'storage_down',
+          }),
+        ]),
+      })
+    );
+    // telemetry never touches the product-analytics endpoint or Vercel
+    expect(mocks.rpc).not.toHaveBeenCalledWith('keeper_submit_analytics', expect.anything());
+    expect(mocks.vercelTrack).not.toHaveBeenCalled();
+  });
+
+  it('drops telemetry silently when the RPC fails', async () => {
+    mocks.rpc.mockRejectedValue(new Error('offline'));
+    await trackTelemetry('sync_pull', { duration_ms: 5 });
+    await expect(flushTelemetry()).resolves.toBeUndefined();
   });
 });

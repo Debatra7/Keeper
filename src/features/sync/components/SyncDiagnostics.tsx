@@ -39,7 +39,7 @@ import {
 // session management lives in DeviceManager (Settings → Data → Account).
 
 const ENTITY_ICONS: Record<string, LucideIcon> = {
-  collection: Folder,
+  category: Folder,
   bookmark: Bookmark,
   membership: Link2,
   widget: LayoutGrid,
