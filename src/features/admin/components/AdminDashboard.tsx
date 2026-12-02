@@ -498,7 +498,7 @@ export function AdminDashboard({
                     <input
                       ref={faviconFileRef}
                       type="file"
-                      accept=".ico,.png,.jpg,.jpeg,.webp,.svg"
+                      accept=".ico,.png,.jpg,.jpeg,.webp"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -520,7 +520,7 @@ export function AdminDashboard({
                         {faviconUploading ? 'Uploading…' : 'Upload favicon'}
                       </button>
                       <span className="min-w-0 flex-1 basis-44 text-[calc(11px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
-                        PNG, ICO, SVG, WebP, or JPEG — max 2 MB
+                        PNG, ICO, WebP, or JPEG — max 2 MB
                       </span>
                     </div>
                   </div>

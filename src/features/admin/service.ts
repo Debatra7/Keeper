@@ -328,14 +328,13 @@ export async function uploadFavicon(
     'image/png',
     'image/jpeg',
     'image/webp',
-    'image/svg+xml',
     'image/x-icon',
     'image/vnd.microsoft.icon',
   ];
   if (!allowed.includes(file.type)) {
     return {
       ok: false,
-      error: 'Unsupported file type. Please use PNG, JPEG, WebP, SVG, or ICO.',
+      error: 'Unsupported file type. Please use PNG, JPEG, WebP, or ICO.',
     };
   }
   try {
