@@ -1,8 +1,8 @@
 import { db } from '../../infrastructure/local-store/db';
 import {
-  saveCollection,
+  saveCategory,
   saveBookmark,
-  addToCollection,
+  addToCategory,
   saveList,
   saveListItem,
   saveTheme,
@@ -24,9 +24,11 @@ export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export interface TransferManifest {
   keeper_transfer_version: number;
-  kind: 'workspace' | 'collection' | 'theme';
+  kind: 'workspace' | 'category' | 'theme';
   exported_at: string;
   app_version?: string;
+  categories?: unknown[];
+  /** Legacy key from pre-rename exports; accepted on import only. */
   collections?: unknown[];
   bookmarks?: unknown[];
   memberships?: unknown[];
@@ -57,7 +59,7 @@ export async function exportWorkspace(): Promise<void> {
     keeper_transfer_version: TRANSFER_VERSION,
     kind: 'workspace',
     exported_at: nowIso(),
-    collections: await db.collections.filter((c) => !c.deletedAt).toArray(),
+    categories: await db.categories.filter((c) => !c.deletedAt).toArray(),
     bookmarks: await db.bookmarks.filter((b) => !b.deletedAt).toArray(),
     memberships: await db.memberships.filter((m) => !m.deletedAt).toArray(),
     widgets: await db.widgets.filter((w) => !w.deletedAt).toArray(),
@@ -71,13 +73,13 @@ export async function exportWorkspace(): Promise<void> {
   void logActivity('export_completed', 'Exported workspace backup');
 }
 
-// ---------- collection export (portable: membership + bookmark payloads) ----------
-export async function exportCollection(collectionId: string): Promise<void> {
-  const col = await db.collections.get(collectionId);
-  if (!col) throw new Error('collection not found');
+// ---------- category export (portable: membership + bookmark payloads) ----------
+export async function exportCategory(categoryId: string): Promise<void> {
+  const col = await db.categories.get(categoryId);
+  if (!col) throw new Error('category not found');
   const ms = await db.memberships
-    .where('collectionId')
-    .equals(collectionId)
+    .where('categoryId')
+    .equals(categoryId)
     .filter((m) => !m.deletedAt)
     .toArray();
   const bmap = new Map((await db.bookmarks.toArray()).map((b) => [b.id, b]));
@@ -86,28 +88,28 @@ export async function exportCollection(collectionId: string): Promise<void> {
     .filter((b): b is NonNullable<typeof b> => Boolean(b) && !b!.deletedAt);
   const manifest: TransferManifest = {
     keeper_transfer_version: TRANSFER_VERSION,
-    kind: 'collection',
+    kind: 'category',
     exported_at: nowIso(),
-    collections: [col],
+    categories: [col],
     bookmarks,
     memberships: ms,
   };
   download(
-    `keeper-collection-${col.name.replace(/[^\w-]+/g, '_')}.json`,
+    `keeper-category-${col.name.replace(/[^\w-]+/g, '_')}.json`,
     JSON.stringify(manifest, null, 2)
   );
-  void logActivity('export_completed', `Exported collection "${col.name.slice(0, 80)}"`);
+  void logActivity('export_completed', `Exported category "${col.name.slice(0, 80)}"`);
 }
 
-// ---------- multi-collection export ----------
-export async function exportCollections(collectionIds: string[]): Promise<void> {
-  const cols = (await Promise.all(collectionIds.map((id) => db.collections.get(id)))).filter(
+// ---------- multi-category export ----------
+export async function exportCategories(categoryIds: string[]): Promise<void> {
+  const cols = (await Promise.all(categoryIds.map((id) => db.categories.get(id)))).filter(
     (c): c is NonNullable<typeof c> => Boolean(c) && !c!.deletedAt
   );
-  if (cols.length === 0) throw new Error('no collections selected');
+  if (cols.length === 0) throw new Error('no categories selected');
   const colIds = new Set(cols.map((c) => c.id));
   const ms = (await db.memberships.toArray()).filter(
-    (m) => !m.deletedAt && colIds.has(m.collectionId)
+    (m) => !m.deletedAt && colIds.has(m.categoryId)
   );
   const bmIds = new Set(ms.map((m) => m.bookmarkId));
   const bmap = new Map(
@@ -116,37 +118,38 @@ export async function exportCollections(collectionIds: string[]): Promise<void> 
   const bookmarks = [...bmIds].map((id) => bmap.get(id)).filter(Boolean);
   const manifest: TransferManifest = {
     keeper_transfer_version: TRANSFER_VERSION,
-    kind: 'collection',
+    kind: 'category',
     exported_at: nowIso(),
-    collections: cols,
+    categories: cols,
     bookmarks,
     memberships: ms,
   };
   const filename =
     cols.length === 1
-      ? `keeper-collection-${cols[0].name.replace(/[^\w-]+/g, '_')}.json`
-      : `keeper-collections-${cols.length}.json`;
+      ? `keeper-category-${cols[0].name.replace(/[^\w-]+/g, '_')}.json`
+      : `keeper-categories-${cols.length}.json`;
   download(filename, JSON.stringify(manifest, null, 2));
   void logActivity(
     'export_completed',
     cols.length === 1
-      ? `Exported collection "${cols[0].name.slice(0, 80)}"`
-      : `Exported ${cols.length} collections`
+      ? `Exported category "${cols[0].name.slice(0, 80)}"`
+      : `Exported ${cols.length} categories`
   );
 }
 
 const colKey = (raw: Record<string, any>) => String(raw.id ?? raw.name ?? '');
-const memColId = (raw: Record<string, any>) => String(raw.collection_id ?? raw.collectionId ?? '');
+const memColId = (raw: Record<string, any>) =>
+  String(raw.category_id ?? raw.categoryId ?? raw.collection_id ?? raw.collectionId ?? '');
+export const manifestCategories = (m: TransferManifest) =>
+  asArray<Record<string, any>>(m.categories ?? m.collections);
 const memBmId = (raw: Record<string, any>) => String(raw.bookmark_id ?? raw.bookmarkId ?? '');
 
-/** Keep only the chosen collections (and their memberships/bookmarks) in a manifest. */
-export function selectManifestCollections(
+/** Keep only the chosen categories (and their memberships/bookmarks) in a manifest. */
+export function selectManifestCategories(
   manifest: TransferManifest,
   keep: Set<string>
 ): TransferManifest {
-  const cols = asArray<Record<string, any>>(manifest.collections).filter((c) =>
-    keep.has(colKey(c))
-  );
+  const cols = manifestCategories(manifest).filter((c) => keep.has(colKey(c)));
   const colIds = new Set(cols.map((c) => String(c.id)).filter(Boolean));
   const memberships = asArray<Record<string, any>>(manifest.memberships).filter((m) =>
     colIds.has(memColId(m))
@@ -160,7 +163,7 @@ export function selectManifestCollections(
   const bookmarks = asArray<Record<string, any>>(manifest.bookmarks).filter((b) =>
     bmIds.has(String(b.id))
   );
-  return { ...manifest, collections: cols, memberships, bookmarks };
+  return { ...manifest, categories: cols, memberships, bookmarks };
 }
 
 // ---------- theme export ----------
@@ -182,7 +185,7 @@ export async function exportTheme(themeId: string): Promise<void> {
 
 // ---------- import ----------
 export interface ImportResult {
-  collections: number;
+  categories: number;
   bookmarks: number;
   widgets: number;
   lists: number;
@@ -219,7 +222,7 @@ function asArray<T>(v: unknown): T[] {
 /** Merge a manifest into the local workspace with URL/name dedupe (spec §11.3). */
 async function importManifestInner(manifest: TransferManifest): Promise<ImportResult> {
   const res: ImportResult = {
-    collections: 0,
+    categories: 0,
     bookmarks: 0,
     widgets: 0,
     lists: 0,
@@ -232,7 +235,7 @@ async function importManifestInner(manifest: TransferManifest): Promise<ImportRe
   // index existing for dedupe
   const existingBmUrls = new Set((await db.bookmarks.toArray()).map((b) => normalizeUrl(b.url)));
   const existingColNames = new Set(
-    (await db.collections.toArray()).map((c) => c.name.trim().toLowerCase())
+    (await db.categories.toArray()).map((c) => c.name.trim().toLowerCase())
   );
   const colIdMap = new Map<string, string>();
   const bmIdMap = new Map<string, string>();
@@ -260,7 +263,7 @@ async function importManifestInner(manifest: TransferManifest): Promise<ImportRe
     return res;
   }
 
-  for (const raw of asArray<Record<string, any>>(manifest.collections)) {
+  for (const raw of manifestCategories(manifest)) {
     if (raw.deletedAt ?? raw.deleted_at) {
       res.skipped++;
       continue;
@@ -271,23 +274,23 @@ async function importManifestInner(manifest: TransferManifest): Promise<ImportRe
       continue;
     }
     if (existingColNames.has(name.toLowerCase())) {
-      const existing = (await db.collections.toArray()).find(
+      const existing = (await db.categories.toArray()).find(
         (c) => c.name.trim().toLowerCase() === name.toLowerCase()
       );
       if (existing && raw.id) colIdMap.set(raw.id, existing.id);
       res.skipped++;
       continue;
     }
-    const row = await saveCollection({
+    const row = await saveCategory({
       name,
       description: raw.description ?? null,
       color: raw.color ?? null,
-      sortOrder: Number(raw.sort_order ?? raw.sortOrder ?? res.collections),
+      sortOrder: Number(raw.sort_order ?? raw.sortOrder ?? res.categories),
       isPinned: Boolean(raw.is_pinned ?? raw.isPinned),
     });
     if (raw.id) colIdMap.set(raw.id, row.id);
     existingColNames.add(name.toLowerCase());
-    res.collections++;
+    res.categories++;
   }
 
   for (const raw of asArray<Record<string, any>>(manifest.bookmarks)) {
@@ -328,12 +331,12 @@ async function importManifestInner(manifest: TransferManifest): Promise<ImportRe
     }
     const cid = colIdMap.get(memColId(raw)) ?? memColId(raw);
     const bid = bmIdMap.get(memBmId(raw)) ?? memBmId(raw);
-    const [col, bm] = await Promise.all([db.collections.get(cid), db.bookmarks.get(bid)]);
+    const [col, bm] = await Promise.all([db.categories.get(cid), db.bookmarks.get(bid)]);
     if (!col || !bm || col.deletedAt || bm.deletedAt) {
       res.skipped++;
       continue;
     }
-    await addToCollection(bid, cid, Number(raw.sort_order ?? raw.sortOrder ?? 0));
+    await addToCategory(bid, cid, Number(raw.sort_order ?? raw.sortOrder ?? 0));
     if (raw.is_pinned ?? raw.isPinned) {
       await setMembershipState(bid, cid, { isPinned: true });
     }
@@ -435,6 +438,7 @@ async function importManifestInner(manifest: TransferManifest): Promise<ImportRe
       backgroundMode: s.background_mode ?? s.backgroundMode ?? undefined,
       backgroundColor1: s.background_color_1 ?? s.backgroundColor1 ?? undefined,
       backgroundColor2: s.background_color_2 ?? s.backgroundColor2 ?? undefined,
+      backgroundColors: s.background_colors ?? s.backgroundColors ?? undefined,
       fontFamily: s.font_family ?? s.fontFamily ?? undefined,
       uiSize: s.ui_size ?? s.uiSize ?? undefined,
       locale: s.locale ?? undefined,
@@ -449,7 +453,7 @@ async function importManifestInner(manifest: TransferManifest): Promise<ImportRe
 
 function importSummary(res: ImportResult): string {
   const parts = [
-    res.collections && `${res.collections} collections`,
+    res.categories && `${res.categories} categories`,
     res.bookmarks && `${res.bookmarks} bookmarks`,
     res.widgets && `${res.widgets} widgets`,
     res.lists && `${res.lists} lists`,
@@ -465,11 +469,11 @@ export async function importManifest(manifest: TransferManifest): Promise<Import
   return res;
 }
 
-/** Browser import: Netscape HTML -> collections mirroring top-level folders. */
+/** Browser import: Netscape HTML -> categories mirroring top-level folders. */
 async function importBrowserHtmlInner(html: string): Promise<ImportResult> {
   const parsed: ParseResult = parseNetscape(html);
   const res: ImportResult = {
-    collections: 0,
+    categories: 0,
     bookmarks: 0,
     widgets: 0,
     lists: 0,
@@ -478,31 +482,31 @@ async function importBrowserHtmlInner(html: string): Promise<ImportResult> {
     skipped: 0,
     errors: parsed.errors,
   };
-  const colCache = new Map<string, string>(); // folderPath joined -> collectionId
+  const colCache = new Map<string, string>(); // folderPath joined -> categoryId
   const existingColNames = new Set(
-    (await db.collections.toArray()).map((c) => c.name.trim().toLowerCase())
+    (await db.categories.toArray()).map((c) => c.name.trim().toLowerCase())
   );
   const existingBmUrls = new Set((await db.bookmarks.toArray()).map((b) => normalizeUrl(b.url)));
 
   for (const bp of parsed.bookmarks) {
     const folderName = bp.folderPath[bp.folderPath.length - 1];
-    let collectionId: string | undefined;
+    let categoryId: string | undefined;
     if (folderName) {
       const key = bp.folderPath.join('/');
-      collectionId = colCache.get(key);
-      if (!collectionId) {
+      categoryId = colCache.get(key);
+      if (!categoryId) {
         if (existingColNames.has(folderName.toLowerCase())) {
-          const existing = (await db.collections.toArray()).find(
+          const existing = (await db.categories.toArray()).find(
             (c) => c.name.trim().toLowerCase() === folderName.toLowerCase()
           );
-          collectionId = existing?.id;
+          categoryId = existing?.id;
         } else {
-          const col = await saveCollection({ name: folderName.slice(0, 200) });
-          collectionId = col.id;
+          const col = await saveCategory({ name: folderName.slice(0, 200) });
+          categoryId = col.id;
           existingColNames.add(folderName.toLowerCase());
-          res.collections++;
+          res.categories++;
         }
-        if (collectionId) colCache.set(key, collectionId);
+        if (categoryId) colCache.set(key, categoryId);
       }
     }
     if (existingBmUrls.has(normalizeUrl(bp.url))) {
@@ -515,7 +519,7 @@ async function importBrowserHtmlInner(html: string): Promise<ImportResult> {
       description: bp.description ?? null,
     });
     existingBmUrls.add(normalizeUrl(bp.url));
-    if (collectionId) await addToCollection(bm.id, collectionId);
+    if (categoryId) await addToCategory(bm.id, categoryId);
     res.bookmarks++;
   }
   return res;

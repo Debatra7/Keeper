@@ -1,18 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   BarChart3,
-  CheckCircle2,
   Globe,
   GripVertical,
-  ImageIcon,
+  Layers,
   Loader2,
   LogOut,
   Palette,
-  Pipette,
   Plus,
+  RotateCcw,
   Save,
-  ShieldAlert,
   Trash2,
   Type,
   Upload,
@@ -39,15 +37,25 @@ import {
   fetchRemoteSiteConfig,
   hasPendingRemoteSiteConfigSync,
   readLocalSiteConfig,
+  readStoredStarterWorkspace,
   saveRemoteSiteConfig,
   uploadFavicon,
 } from '../service';
 import { parseGoogleFontLink, syncGoogleFontsToDocument } from '../fontUtils';
-import { Select } from '../../../shared/components/Select';
+import { FontSelector } from '../../../shared/components/FontSelector';
+import { AdminColorField } from './AdminColorField';
+import { ColorPaletteEditor } from './ColorPaletteEditor';
+import { BlendBackgroundEditor } from '../../../shared/components/BlendBackgroundEditor';
+import { ImageBackgroundEditor } from './background/ImageBackgroundEditor';
+import { SolidBackgroundEditor } from './background/SolidBackgroundEditor';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
+import { StarterWorkspaceEditor } from './StarterWorkspaceEditor';
+import { sanitizeStarterWorkspace } from '../starterWorkspace';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
+import { useToast } from '../../../shared/components/Toast';
+import { Button } from '../../../shared/components/ui/button';
 import { Tabs, TabsContent } from '../../../shared/components/ui/tabs';
-import type { SiteConfig, SiteFontSize } from '../types';
+import { INITIAL_SITE_CONFIG, type SiteConfig } from '../types';
 
 function SortableFontCard({ font, onRemove }: { font: string; onRemove: (f: string) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -89,56 +97,6 @@ function SortableFontCard({ font, onRemove }: { font: string; onRemove: (f: stri
   );
 }
 
-function SortableColorChip({ color, onRemove }: { color: string; onRemove: (c: string) => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: color,
-  });
-  return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-1.5 ${isDragging ? 'opacity-75' : ''}`}
-    >
-      <div
-        {...attributes}
-        {...listeners}
-        className="flex cursor-grab items-center gap-2 select-none active:cursor-grabbing"
-        title="Drag to reorder"
-      >
-        <GripVertical size={13} className="text-[var(--muted)]" />
-        <span
-          className="h-4 w-4 rounded-full border border-white/20"
-          style={{ background: color }}
-        />
-        <span className="font-mono text-[calc(11px_*_var(--font-scale,_1))] uppercase">
-          {color}
-        </span>
-      </div>
-      <button
-        type="button"
-        onClick={() => onRemove(color)}
-        title={`Remove ${color}`}
-        aria-label={`Remove ${color}`}
-        className="admin-remove-button ml-1"
-      >
-        <Trash2 size={13} />
-      </button>
-    </div>
-  );
-}
-
-const FONT_SIZES: { label: string; value: SiteFontSize }[] = [
-  { label: 'Small (14px)', value: 14 },
-  { label: 'Medium (16px)', value: 16 },
-  { label: 'Large (20px)', value: 20 },
-  { label: 'Extra large (24px)', value: 24 },
-];
-
-const COLOR_INPUT_CLS =
-  'h-[43px] w-11 shrink-0 cursor-pointer rounded border border-[var(--line)] bg-transparent p-1';
-
-const CUSTOM_ACCENT = '__custom__';
-
 type AdminTab = 'settings' | 'analytics';
 
 const ADMIN_TABS: { id: AdminTab; label: string; icon: typeof Globe }[] = [
@@ -150,20 +108,25 @@ function SectionHeader({
   icon: Icon,
   title,
   description,
+  action,
 }: {
   icon?: typeof Globe;
   title: string;
   description: string;
+  action?: ReactNode;
 }) {
   return (
-    <div className="mb-5">
-      <h2 className="flex items-center gap-2 text-[calc(15px_*_var(--font-scale,_1))] font-semibold">
-        {Icon ? <Icon size={16} className="text-[var(--accent)]" /> : null}
-        {title}
-      </h2>
-      <p className="mt-1 text-[calc(12px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
-        {description}
-      </p>
+    <div className="mb-5 flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-[calc(15px_*_var(--font-scale,_1))] font-semibold">
+          {Icon ? <Icon size={16} className="text-[var(--accent)]" /> : null}
+          {title}
+        </h2>
+        <p className="mt-1 text-[calc(12px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
+          {description}
+        </p>
+      </div>
+      {action}
     </div>
   );
 }
@@ -180,15 +143,13 @@ export function AdminDashboard({
   const [config, setConfig] = useState<SiteConfig>(readLocalSiteConfig);
   const [savedConfig, setSavedConfig] = useState<SiteConfig>(readLocalSiteConfig);
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [newFontInput, setNewFontInput] = useState('');
   const [fontInputError, setFontInputError] = useState<string | null>(null);
-  const [newColorInput, setNewColorInput] = useState('');
-  const [colorInputError, setColorInputError] = useState<string | null>(null);
-  const [customAccent, setCustomAccent] = useState(false);
+  const [quickFontError, setQuickFontError] = useState<string | null>(null);
   const [faviconUploading, setFaviconUploading] = useState(false);
   const faviconFileRef = useRef<HTMLInputElement>(null);
   const confirm = useConfirm();
+  const toast = useToast();
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -196,16 +157,22 @@ export function AdminDashboard({
   );
 
   useEffect(() => {
-    syncGoogleFontsToDocument(config.allowedFonts);
-  }, [config.allowedFonts]);
+    syncGoogleFontsToDocument([...config.allowedFonts, config.defaultFont]);
+  }, [config.allowedFonts, config.defaultFont]);
 
   useEffect(() => {
     let active = true;
     if (hasPendingRemoteSiteConfigSync()) return;
     void fetchRemoteSiteConfig().then((remote) => {
       if (active && remote && !hasPendingRemoteSiteConfigSync()) {
-        setConfig(remote);
-        setSavedConfig(remote);
+        // starterWorkspace is fetch-once per device: keep the locally stored
+        // copy once it exists so remote merges can't wipe saved edits.
+        const merged = {
+          ...remote,
+          starterWorkspace: readStoredStarterWorkspace() ?? remote.starterWorkspace,
+        };
+        setConfig(merged);
+        setSavedConfig(merged);
       }
     });
     return () => {
@@ -214,6 +181,14 @@ export function AdminDashboard({
   }, []);
 
   const hasChanges = JSON.stringify(config) !== JSON.stringify(savedConfig);
+
+  // Favicons uploaded through admin-favicon-upload live at a fixed public
+  // storage path — lock the URL field so it can't be edited out from under
+  // the stored asset.
+  const faviconIsUploaded = config.faviconUrl.includes('site-assets/favicon');
+  const accentPreview = /^#[0-9a-f]{6}$/i.test(config.defaultAccent)
+    ? config.defaultAccent
+    : (config.accentPalette[0] ?? '#a8b5ff');
 
   const handleEndSession = async () => {
     if (hasChanges) {
@@ -230,66 +205,90 @@ export function AdminDashboard({
     onSessionEnd();
   };
 
-  const flashStatus = (type: 'success' | 'error', text: string) => {
-    setStatus({ type, text });
-    window.setTimeout(() => setStatus(null), 5000);
-  };
-
   const handleFaviconUpload = async (file: File) => {
     setFaviconUploading(true);
-    setStatus(null);
     const result = await uploadFavicon(file);
     setFaviconUploading(false);
     if (faviconFileRef.current) faviconFileRef.current.value = '';
     if (result.ok) {
       setConfig((prev) => ({ ...prev, faviconUrl: result.url }));
-      flashStatus('success', 'Favicon uploaded successfully!');
+      toast('success', 'Favicon uploaded successfully!');
     } else {
-      flashStatus('error', result.error);
+      toast('error', result.error);
     }
   };
 
   const handleSave = async () => {
+    // Drop incomplete starter-workspace rows (unnamed categories, sites
+    // missing a name or valid URL) before anything is persisted.
+    const cleaned = { ...config, starterWorkspace: sanitizeStarterWorkspace(config.starterWorkspace) };
     setSaving(true);
-    setStatus(null);
+    setConfig(cleaned);
     try {
-      const ok = await saveRemoteSiteConfig(config);
-      applySiteConfigToDocument(config);
+      const ok = await saveRemoteSiteConfig(cleaned);
+      applySiteConfigToDocument(cleaned);
       if (ok) {
-        setSavedConfig(config);
-        flashStatus('success', 'Developer settings saved successfully!');
+        setSavedConfig(cleaned);
+        toast('success', 'Developer settings saved successfully!');
       } else {
-        flashStatus(
+        toast(
           'error',
           'Saved to this browser only — the remote update failed. Check your admin session.'
         );
       }
     } catch {
-      flashStatus('error', 'Error saving settings.');
+      toast('error', 'Error saving settings.');
     } finally {
       setSaving(false);
     }
   };
 
+  const addFontFamily = (family: string): string | null => {
+    if (config.allowedFonts.some((f) => f.toLowerCase() === family.toLowerCase())) {
+      return `"${family}" is already in the font list.`;
+    }
+    if (config.allowedFonts.length >= 50) {
+      return 'Font list is full (max 50). Remove one first.';
+    }
+    setConfig((prev) => ({ ...prev, allowedFonts: [...prev.allowedFonts, family] }));
+    return null;
+  };
+
   const addFont = () => {
-    const parsed = parseGoogleFontLink(newFontInput);
-    if (!parsed) {
+    const trimmed = newFontInput.trim();
+    const parsed = parseGoogleFontLink(trimmed);
+    const family =
+      parsed?.family ??
+      (/^[A-Za-z0-9][A-Za-z0-9 '&+.,-]{0,58}$/.test(trimmed) ? trimmed : null);
+    if (!family) {
       setFontInputError(
-        'Please enter a valid Google Fonts link (e.g. https://fonts.google.com/specimen/Agrave+Pro).'
+        'Enter a font name or a Google Fonts link (e.g. https://fonts.google.com/specimen/Agrave+Pro).'
       );
       return;
     }
-    if (config.allowedFonts.some((f) => f.toLowerCase() === parsed.family.toLowerCase())) {
-      setFontInputError(`"${parsed.family}" is already in the font list.`);
-      return;
+    const err = addFontFamily(family);
+    setFontInputError(err);
+    if (!err) setNewFontInput('');
+  };
+
+  // Quick-add from the default-font picker: accepts a Google Fonts link or a
+  // plain family name, registers it and makes it the site default.
+  const addFontFromSelector = (raw: string): boolean => {
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    const parsed = parseGoogleFontLink(trimmed);
+    const family =
+      parsed?.family ??
+      (/^[A-Za-z0-9][A-Za-z0-9 '&+.,-]{0,58}$/.test(trimmed) ? trimmed : null);
+    if (!family) {
+      setQuickFontError('Enter a font name or a Google Fonts link.');
+      return false;
     }
-    if (config.allowedFonts.length >= 50) {
-      setFontInputError('Font list is full (max 50). Remove one first.');
-      return;
-    }
-    setFontInputError(null);
-    setConfig((prev) => ({ ...prev, allowedFonts: [...prev.allowedFonts, parsed.family] }));
-    setNewFontInput('');
+    const err = addFontFamily(family);
+    setQuickFontError(err);
+    if (err) return false;
+    setConfig((prev) => ({ ...prev, defaultFont: family }));
+    return true;
   };
 
   const handleFontDragEnd = (event: DragEndEvent) => {
@@ -305,7 +304,7 @@ export function AdminDashboard({
 
   const removeFont = (fontToRemove: string) => {
     if (config.allowedFonts.length <= 1) {
-      flashStatus('error', 'At least one font must remain available.');
+      toast('error', 'At least one font must remain available.');
       return;
     }
     setConfig((prev) => {
@@ -318,71 +317,28 @@ export function AdminDashboard({
     });
   };
 
-  const addColor = () => {
-    const val = newColorInput.trim().toLowerCase();
-    if (!/^#[\da-f]{6}$/i.test(val)) {
-      setColorInputError('Please enter a valid 6-character hex color (e.g. #6366f1).');
-      return;
-    }
-    if (config.accentPalette.some((c) => c.toLowerCase() === val)) {
-      setColorInputError(`"${val.toUpperCase()}" is already in the color palette.`);
-      return;
-    }
-    if (config.accentPalette.length >= 50) {
-      setColorInputError('Palette is full (max 50). Remove one first.');
-      return;
-    }
-    setColorInputError(null);
-    setConfig((prev) => ({ ...prev, accentPalette: [...prev.accentPalette, val] }));
-    setNewColorInput('');
-  };
+  const resetPalette = () =>
+    setConfig((prev) => ({ ...prev, accentPalette: [...INITIAL_SITE_CONFIG.accentPalette] }));
 
-  const handleColorDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
+  const resetFonts = () =>
     setConfig((prev) => {
-      const oldIndex = prev.accentPalette.indexOf(String(active.id));
-      const newIndex = prev.accentPalette.indexOf(String(over.id));
-      if (oldIndex === -1 || newIndex === -1) return prev;
-      return { ...prev, accentPalette: arrayMove(prev.accentPalette, oldIndex, newIndex) };
+      const fonts = [...INITIAL_SITE_CONFIG.allowedFonts];
+      return {
+        ...prev,
+        allowedFonts: fonts,
+        defaultFont: fonts.includes(prev.defaultFont) ? prev.defaultFont : fonts[0],
+      };
     });
+
+  const confirmReset = async (what: string, apply: () => void) => {
+    const ok = await confirm({
+      title: `Reset ${what}?`,
+      message: `This replaces the current ${what} with the built-in defaults. Save changes afterwards to keep the reset.`,
+      confirmLabel: 'Reset',
+      tone: 'warning',
+    });
+    if (ok) apply();
   };
-
-  const removeColor = (colorToRemove: string) => {
-    if (config.accentPalette.length <= 1) {
-      flashStatus('error', 'At least one color option must remain.');
-      return;
-    }
-    setConfig((prev) => ({
-      ...prev,
-      accentPalette: prev.accentPalette.filter((c) => c !== colorToRemove),
-    }));
-  };
-
-  const colorField = (label: string, value: string, onChange: (v: string) => void) => (
-    <div>
-      <label className="label-text">{label}</label>
-      <div className="flex items-center gap-2">
-        <input
-          type="color"
-          className={COLOR_INPUT_CLS}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <input
-          className="field min-w-0 flex-1 uppercase"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          maxLength={7}
-        />
-      </div>
-    </div>
-  );
-
-  const paletteAccent = config.accentPalette.find(
-    (c) => c.toLowerCase() === config.defaultAccent.trim().toLowerCase()
-  );
-  const accentIsCustom = customAccent || !paletteAccent;
 
   const selectTab = (next: AdminTab) => {
     setTab(next);
@@ -392,7 +348,7 @@ export function AdminDashboard({
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
       <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--bg)]/80 backdrop-blur-[22px]">
-        <div className="relative mx-auto flex h-[68px] max-w-6xl items-center justify-between gap-4 px-6">
+        <div className="relative flex h-[68px] w-full items-center justify-between gap-4 px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -466,26 +422,8 @@ export function AdminDashboard({
         className="flex min-h-0 flex-1 flex-col"
       >
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-6xl p-6 pb-24">
+          <div className="w-full p-6 pb-24">
             <TabsContent value="settings" className="space-y-5">
-              {status && (
-                <div
-                  className={`flex items-center gap-2 rounded-lg border p-3 text-[calc(12.5px_*_var(--font-scale,_1))] ${
-                    status.type === 'success'
-                      ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                      : 'border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--danger)]'
-                  }`}
-                  role="status"
-                >
-                  {status.type === 'success' ? (
-                    <CheckCircle2 size={15} />
-                  ) : (
-                    <ShieldAlert size={15} />
-                  )}
-                  {status.text}
-                </div>
-              )}
-
               {/* Branding & meta */}
               <section className="panel p-5 sm:p-6">
                 <SectionHeader
@@ -507,48 +445,60 @@ export function AdminDashboard({
                   <div>
                     <label className="label-text">FAVICON</label>
                     <input
-                      className="field settings-input"
+                      className={`field settings-input ${faviconIsUploaded ? 'opacity-60' : ''}`}
                       value={config.faviconUrl}
                       onChange={(e) => setConfig({ ...config, faviconUrl: e.target.value })}
                       placeholder="https://example.com/favicon.png or upload below"
+                      readOnly={faviconIsUploaded}
+                      aria-readonly={faviconIsUploaded}
+                      title={
+                        faviconIsUploaded
+                          ? 'Uploaded favicon — remove it to paste a custom URL'
+                          : undefined
+                      }
                     />
+                    {faviconIsUploaded && (
+                      <p className="mt-1.5 text-[calc(11px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
+                        This favicon was uploaded — the URL is managed automatically. Remove it
+                        above to paste a custom URL instead.
+                      </p>
+                    )}
                     {config.faviconUrl && (
-                      <div className="mt-2 flex items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-3">
-                        <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--bg)]">
+                      <div className="group relative mt-2 flex items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-3 pr-2 transition-colors hover:border-[var(--danger)]/40">
+                        <div className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--bg)]">
+                          <Globe size={18} className="text-[var(--muted)]" aria-hidden="true" />
                           <img
                             src={config.faviconUrl}
                             alt="Favicon preview"
-                            className="h-9 w-9 object-contain"
+                            className="absolute inset-0 h-full w-full bg-[var(--bg)] object-contain"
                             onError={(e) => {
                               e.currentTarget.style.display = 'none';
                             }}
                           />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
-                            <span className="h-3.5 w-3.5 overflow-hidden rounded-sm border border-[var(--line)]">
-                              <img
-                                src={config.faviconUrl}
-                                alt=""
-                                className="h-full w-full object-contain"
-                              />
-                            </span>
-                            <span className="truncate">{config.siteTitle || 'Keeper'}</span>
-                          </div>
-                          <button
-                            type="button"
-                            className="mt-1 flex items-center gap-1 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--danger)] hover:underline"
-                            onClick={() => setConfig({ ...config, faviconUrl: '' })}
-                          >
-                            <Trash2 size={12} /> Remove favicon
-                          </button>
+                          <p className="truncate text-[calc(12px_*_var(--font-scale,_1))] font-medium">
+                            {config.siteTitle || 'Keeper'}
+                          </p>
+                          <p className="mt-0.5 text-[calc(10px_*_var(--font-scale,_1))] text-[var(--muted)]">
+                            Shown in browser tabs for all visitors
+                          </p>
                         </div>
+                        <button
+                          type="button"
+                          className="admin-remove-button shrink-0"
+                          onClick={() => setConfig({ ...config, faviconUrl: '' })}
+                          title="Remove favicon"
+                          aria-label="Remove favicon"
+                        >
+                          <Trash2 size={15} />
+                        </button>
                       </div>
                     )}
                     <input
                       ref={faviconFileRef}
                       type="file"
-                      accept=".ico,.png,.jpg,.jpeg,.webp,.svg"
+                      accept=".ico,.png,.jpg,.jpeg,.webp"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -570,241 +520,183 @@ export function AdminDashboard({
                         {faviconUploading ? 'Uploading…' : 'Upload favicon'}
                       </button>
                       <span className="min-w-0 flex-1 basis-44 text-[calc(11px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
-                        PNG, ICO, SVG, WebP, or JPEG — max 2 MB
+                        PNG, ICO, WebP, or JPEG — max 2 MB
                       </span>
                     </div>
                   </div>
                 </div>
               </section>
 
-              {/* Default looks */}
+              {/* Default accent */}
               <section className="panel p-5 sm:p-6">
                 <SectionHeader
                   icon={Palette}
-                  title="Default app looks"
-                  description="Theme defaults applied for visitors."
+                  title="Default accent"
+                  description="Accent color applied for visitors — buttons, links, and highlights."
                 />
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                  <div className="panel-soft min-w-0 p-4">
-                    <h3 className="text-[calc(12px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide text-[var(--muted)]">
-                      Color &amp; background
-                    </h3>
-                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="min-w-0">
-                        <label className="label-text">DEFAULT ACCENT</label>
-                        <Select
-                          value={
-                            accentIsCustom ? CUSTOM_ACCENT : (paletteAccent ?? config.defaultAccent)
-                          }
-                          onChange={(v) => {
-                            if (v === CUSTOM_ACCENT) {
-                              setCustomAccent(true);
-                              setConfig((prev) =>
-                                /^#[\da-f]{6}$/i.test(prev.defaultAccent)
-                                  ? prev
-                                  : {
-                                      ...prev,
-                                      defaultAccent: prev.accentPalette[0] ?? '#6366f1',
-                                    }
-                              );
-                              return;
-                            }
-                            setCustomAccent(false);
-                            setConfig((prev) => ({ ...prev, defaultAccent: v }));
-                          }}
-                          aria-label="Default accent color"
-                          options={[
-                            ...config.accentPalette.map((color) => ({
-                              value: color,
-                              label: (
-                                <span className="flex items-center gap-2">
-                                  <span
-                                    className="h-4 w-4 rounded-full border border-white/20"
-                                    style={{ background: color }}
-                                  />
-                                  <span className="font-mono text-[calc(11px_*_var(--font-scale,_1))] uppercase">
-                                    {color}
-                                  </span>
-                                </span>
-                              ),
-                            })),
-                            {
-                              value: CUSTOM_ACCENT,
-                              label: 'Custom color…',
-                              icon: Pipette,
-                            },
-                          ]}
-                        />
-                        {accentIsCustom && (
-                          <div className="mt-3">
-                            {colorField('CUSTOM COLOR', config.defaultAccent, (v) =>
-                              setConfig({ ...config, defaultAccent: v })
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <label className="label-text">BACKGROUND MODE</label>
-                        <Select
-                          value={config.defaultBackground}
-                          onChange={(v) =>
-                            setConfig({
-                              ...config,
-                              defaultBackground: v as SiteConfig['defaultBackground'],
-                            })
-                          }
-                          aria-label="Default background mode"
-                          options={[
-                            { value: 'solid', label: 'Solid color' },
-                            { value: 'gradient', label: 'Gradient blend' },
-                            { value: 'image', label: 'Wallpaper image' },
-                          ]}
-                        />
-                      </div>
-                    </div>
-
-                    {config.defaultBackground === 'image' ? (
-                      <div className="mt-4 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/5 p-3.5">
-                        <label className="label-text flex items-center gap-1.5">
-                          <ImageIcon size={13} /> WALLPAPER IMAGE URL
-                        </label>
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <input
-                            className="field min-w-0 sm:flex-1"
-                            value={config.defaultImage}
-                            onChange={(e) => setConfig({ ...config, defaultImage: e.target.value })}
-                            placeholder="https://images.unsplash.com/photo-…"
-                          />
-                          {config.defaultImage && (
-                            <div className="h-11 w-11 shrink-0 overflow-hidden rounded border border-[var(--line)]">
-                              <img
-                                src={config.defaultImage}
-                                alt="Wallpaper preview"
-                                className="h-full w-full object-cover"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                        <p className="mt-2 text-[calc(11px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
-                          HTTPS image URL shown as the default background.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        {colorField(
-                          config.defaultBackground === 'gradient'
-                            ? 'PRIMARY COLOR'
-                            : 'BACKGROUND COLOR',
-                          config.defaultColor1,
-                          (v) => setConfig({ ...config, defaultColor1: v })
-                        )}
-                        {config.defaultBackground === 'gradient' ? (
-                          colorField('SECONDARY COLOR', config.defaultColor2, (v) =>
-                            setConfig({ ...config, defaultColor2: v })
-                          )
-                        ) : (
-                          <p className="self-end pb-2 text-[calc(11px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
-                            Solid background uses the primary color.
-                          </p>
-                        )}
-                      </div>
-                    )}
+                <div>
+                  <AdminColorField
+                    label="ACCENT COLOR"
+                    value={config.defaultAccent}
+                    onChange={(v) => setConfig({ ...config, defaultAccent: v })}
+                    presets={config.accentPalette}
+                    fallbackColor={config.accentPalette[0] ?? '#a8b5ff'}
+                  />
+                  <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="shrink-0"
+                      style={{ background: accentPreview }}
+                    >
+                      Preview
+                    </Button>
+                    <p className="min-w-0 flex-1 basis-48 text-[calc(12px_*_var(--font-scale,_1))] leading-5 text-[var(--text)]">
+                      This is how the{' '}
+                      <span className="font-medium" style={{ color: accentPreview }}>
+                        accent color
+                      </span>{' '}
+                      appears in plain text — visitors will see it on buttons, links, and
+                      highlights across the app.
+                    </p>
                   </div>
-
-                  <div className="panel-soft min-w-0 p-4">
-                    <h3 className="text-[calc(12px_*_var(--font-scale,_1))] font-semibold uppercase tracking-wide text-[var(--muted)]">
-                      Typography
-                    </h3>
-                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="min-w-0">
-                        <label className="label-text flex items-center gap-1.5">
-                          <Type size={13} /> DEFAULT FONT
-                        </label>
-                        <Select
-                          value={config.defaultFont}
-                          onChange={(v) => setConfig({ ...config, defaultFont: v })}
-                          aria-label="Default font"
-                          options={config.allowedFonts.map((font) => ({
-                            value: font,
-                            label: (
-                              <span style={{ fontFamily: `'${font}', sans-serif` }}>{font}</span>
-                            ),
-                          }))}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <label className="label-text">DEFAULT SIZE</label>
-                        <Select
-                          value={String(config.defaultFontSize)}
-                          onChange={(v) =>
-                            setConfig({ ...config, defaultFontSize: Number(v) as SiteFontSize })
-                          }
-                          aria-label="Default font size"
-                          options={FONT_SIZES.map((s) => ({
-                            value: String(s.value),
-                            label: s.label,
-                          }))}
-                        />
-                      </div>
+                </div>
+                <div className="mt-5 border-t border-[var(--line)] pt-5">
+                  <div className="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-[calc(13px_*_var(--font-scale,_1))] font-semibold">
+                        Accent color palette
+                      </h3>
+                      <p className="mt-1 text-[calc(12px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
+                        Drag swatches to reorder how they appear in user settings, or add a new
+                        color.
+                      </p>
                     </div>
+                    <button
+                      type="button"
+                      className="btn ghost !min-h-8 shrink-0"
+                      onClick={() => void confirmReset('accent palette', resetPalette)}
+                      title="Restore the built-in palette"
+                    >
+                      <RotateCcw size={13} />
+                      <span className="hidden sm:inline">Reset</span>
+                    </button>
                   </div>
+                  <ColorPaletteEditor
+                    colors={config.accentPalette}
+                    onChange={(accentPalette) =>
+                      setConfig((prev) => ({ ...prev, accentPalette }))
+                    }
+                  />
                 </div>
               </section>
 
-              {/* Accent palette */}
+              {/* Default background */}
               <section className="panel p-5 sm:p-6">
                 <SectionHeader
-                  icon={Pipette}
-                  title="Accent palette options"
-                  description="Drag swatches to reorder how they appear in user settings, or add a new color."
+                  icon={Layers}
+                  title="Default background"
+                  description="Background mode and colors applied for visitors."
                 />
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={handleColorDragEnd}
-                >
-                  <SortableContext items={config.accentPalette} strategy={rectSortingStrategy}>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {config.accentPalette.map((color) => (
-                        <SortableColorChip key={color} color={color} onRemove={removeColor} />
-                      ))}
-                    </div>
-                  </SortableContext>
-                </DndContext>
-                <div className="mt-5 max-w-2xl space-y-1.5">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <input
-                      type="color"
-                      className={COLOR_INPUT_CLS}
-                      value={/^#[\da-f]{6}$/i.test(newColorInput) ? newColorInput : '#6366f1'}
-                      onChange={(e) => {
-                        setNewColorInput(e.target.value);
-                        if (colorInputError) setColorInputError(null);
-                      }}
-                    />
-                    <input
-                      className="field min-w-0 uppercase sm:flex-1"
-                      value={newColorInput}
-                      onChange={(e) => {
-                        setNewColorInput(e.target.value);
-                        if (colorInputError) setColorInputError(null);
-                      }}
-                      onKeyDown={(e) => e.key === 'Enter' && addColor()}
-                      placeholder="#6366f1"
-                      maxLength={7}
-                    />
-                    <button type="button" className="btn shrink-0 !min-h-[43px]" onClick={addColor}>
-                      <Plus size={14} /> Add swatch
-                    </button>
+                <div>
+                  <span className="label-text">BACKGROUND MODE</span>
+                  <div
+                    className="settings-choice"
+                    role="group"
+                    aria-label="Default background mode"
+                  >
+                    {(
+                      [
+                        { v: 'solid', label: 'Solid' },
+                        { v: 'gradient', label: 'Blend' },
+                        { v: 'image', label: 'Image' },
+                      ] as const
+                    ).map(({ v, label }) => {
+                      const chosen = config.defaultBackground === v;
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          className={chosen ? 'chosen' : ''}
+                          aria-pressed={chosen}
+                          onClick={() => setConfig({ ...config, defaultBackground: v })}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
-                  {colorInputError && (
-                    <p className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--danger)]">
-                      {colorInputError}
-                    </p>
+                </div>
+
+                <div className="mt-5">
+                  {config.defaultBackground === 'image' ? (
+                    <ImageBackgroundEditor
+                      value={config.defaultImage}
+                      onChange={(url) =>
+                        setConfig((prev) => ({ ...prev, defaultImage: url }))
+                      }
+                    />
+                  ) : config.defaultBackground === 'gradient' ? (
+                    <BlendBackgroundEditor
+                      stops={config.defaultColors}
+                      onStopsChange={(stops) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          defaultColors: stops,
+                          defaultColor1: stops[0] ?? prev.defaultColor1,
+                          defaultColor2: stops[1] ?? prev.defaultColor2,
+                        }))
+                      }
+                      presets={config.gradientPresets}
+                      onPresetsChange={(gradientPresets) =>
+                        setConfig((prev) => ({ ...prev, gradientPresets }))
+                      }
+                      colorPresets={config.accentPalette}
+                      defaults={[config.defaultColor1, config.defaultColor2]}
+                    />
+                  ) : (
+                    <SolidBackgroundEditor
+                      value={config.defaultColor1}
+                      onChange={(v) => setConfig({ ...config, defaultColor1: v })}
+                      presets={config.backgroundPalette}
+                      onPresetsChange={(backgroundPalette) =>
+                        setConfig((prev) => ({ ...prev, backgroundPalette }))
+                      }
+                      fallbackColor="#0b0d10"
+                    />
                   )}
+                </div>
+              </section>
+
+              {/* Default typography */}
+              <section className="panel p-5 sm:p-6">
+                <SectionHeader
+                  icon={Type}
+                  title="Default typography"
+                  description="Font, size, and quick-add defaults applied for visitors."
+                />
+                <div>
+                  <span className="label-text flex items-center gap-1.5">
+                    <Type size={13} /> DEFAULT FONT &amp; SIZE
+                  </span>
+                  <FontSelector
+                    value={config.defaultFont}
+                    options={config.allowedFonts}
+                    onChange={(font) => setConfig({ ...config, defaultFont: font })}
+                    size={config.defaultFontSize}
+                    onSizeChange={(size) =>
+                      setConfig({ ...config, defaultFontSize: size })
+                    }
+                    addFont={{
+                      onAdd: addFontFromSelector,
+                      error: quickFontError,
+                      placeholder: 'Font name or Google Fonts link',
+                    }}
+                  />
+                  <p className="mt-2 text-[calc(11px_*_var(--font-scale,_1))] leading-5 text-[var(--muted)]">
+                    Visitors get this font and size unless they pick their own. The add row in
+                    the picker registers a new Google Font and selects it right away.
+                  </p>
                 </div>
               </section>
 
@@ -813,7 +705,18 @@ export function AdminDashboard({
                 <SectionHeader
                   icon={Type}
                   title="Font options"
-                  description="Drag fonts to reorder how they appear in user settings, or paste a Google Fonts link to add one."
+                  description="Drag fonts to reorder how they appear in user settings, or add a font by name or Google Fonts link."
+                  action={
+                    <button
+                      type="button"
+                      className="btn ghost !min-h-8 shrink-0"
+                      onClick={() => void confirmReset('font list', resetFonts)}
+                      title="Restore the built-in font list"
+                    >
+                      <RotateCcw size={13} />
+                      <span className="hidden sm:inline">Reset</span>
+                    </button>
+                  }
                 />
                 <DndContext
                   sensors={sensors}
@@ -821,15 +724,15 @@ export function AdminDashboard({
                   onDragEnd={handleFontDragEnd}
                 >
                   <SortableContext items={config.allowedFonts} strategy={rectSortingStrategy}>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                       {config.allowedFonts.map((font) => (
                         <SortableFontCard key={font} font={font} onRemove={removeFont} />
                       ))}
                     </div>
                   </SortableContext>
                 </DndContext>
-                <div className="mt-5 max-w-2xl space-y-1.5">
-                  <label className="label-text">GOOGLE FONTS LINK</label>
+                <div className="mt-5 space-y-1.5">
+                  <label className="label-text">ADD FONT</label>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <input
                       className="field min-w-0 sm:flex-1"
@@ -839,7 +742,7 @@ export function AdminDashboard({
                         if (fontInputError) setFontInputError(null);
                       }}
                       onKeyDown={(e) => e.key === 'Enter' && addFont()}
-                      placeholder="https://fonts.google.com/specimen/Agrave+Pro"
+                      placeholder="Font name or https://fonts.google.com/specimen/Agrave+Pro"
                     />
                     <button type="button" className="btn shrink-0 !min-h-[43px]" onClick={addFont}>
                       <Plus size={14} /> Add font
@@ -851,12 +754,18 @@ export function AdminDashboard({
                     </p>
                   ) : (
                     <p className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
-                      Paste a Google Fonts specimen or stylesheet link — the font name is extracted
-                      automatically.
+                      Type a Google Fonts family name directly, or paste a specimen/stylesheet
+                      link — the font name is extracted automatically.
                     </p>
                   )}
                 </div>
               </section>
+
+              <StarterWorkspaceEditor
+                categories={config.starterWorkspace}
+                onChange={(starterWorkspace) => setConfig({ ...config, starterWorkspace })}
+                colorPresets={config.accentPalette}
+              />
             </TabsContent>
             <TabsContent value="analytics">
               {analyticsMounted && <AdminAnalyticsPanel />}

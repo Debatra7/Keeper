@@ -11,7 +11,7 @@ export const imageRefSchema = z
   ])
   .nullable();
 
-export const collectionSchema = z.object({
+export const categorySchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(2000).nullish(),
   color: z
@@ -88,6 +88,11 @@ export const settingsSchema = z.object({
   backgroundMode: z.enum(['solid', 'gradient', 'image', 'upload']).nullish(),
   backgroundColor1: z.string().nullish(),
   backgroundColor2: z.string().nullish(),
+  backgroundColors: z
+    .array(z.string().regex(/^#[0-9A-Fa-f]{6}$/))
+    .min(2)
+    .max(7)
+    .nullish(),
   backgroundImage: imageRefSchema.optional(),
   fontFamily: z.string().max(100).nullish(),
   uiSize: z.enum(['small', 'medium', 'large', 'xlarge']).nullish(),

@@ -1,6 +1,6 @@
 # Keeper V2 — Documentation
 
-Keeper is a **local-first** bookmark/workspace web app: collections of website
+Keeper is a **local-first** bookmark/workspace web app: categories of website
 shortcuts, a draggable widget dashboard, lists, themes, checkpoints, and
 import/export — backed by Supabase for authenticated sync.
 
@@ -15,7 +15,7 @@ root). `PROGRESS.md` tracks implementation status against it.
 | [Architecture](./architecture.md)       | Tech stack, local-first model, code layout, app shell                                                      |
 | [Sync engine](./sync-engine.md)         | Mutation queue, pull/push, conflict handling, sync modes                                                   |
 | [Database & security](./database.md)    | Tables, RLS, RPCs, migration workflow                                                                      |
-| [Features](./features.md)               | Per-feature guide: collections, bookmarks, widgets, lists, themes, import/export, checkpoints, admin, etc. |
+| [Features](./features.md)               | Per-feature guide: categories, bookmarks, widgets, lists, themes, import/export, checkpoints, admin, etc. |
 
 ## Golden rules (from `AGENTS.md`)
 

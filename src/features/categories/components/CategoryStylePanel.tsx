@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Image as ImageIcon, Trash2 } from 'lucide-react';
 import { db } from '../../../infrastructure/local-store/db';
-import { saveCollection } from '../../../infrastructure/local-store/writes';
+import { saveCategory } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
 import { Select } from '../../../shared/components/Select';
 import { ColorPicker } from '../../../shared/components/ColorPicker';
@@ -10,12 +10,12 @@ import { FontSelector, FONT_SIZES } from '../../../shared/components/FontSelecto
 import { ACCENT_PALETTE, FONT_FAMILIES } from '../../../shared/constants/config';
 import { systemAccentColor } from '../../../shared/utilities/core';
 import { useSiteConfig } from '../../admin/service';
-import type { Collection } from '../../../shared/types/domain';
+import type { Category } from '../../../shared/types/domain';
 import type { SettingsFooterAction } from '../../settings/footer';
 
-// Per-collection styling (spec §5): accent color, wallpaper, tab/card fonts
-// and type sizes. Writes go through saveCollection so they sync like any
-// other collection mutation; empty values reset to the app defaults.
+// Per-category styling (spec §5): accent color, wallpaper, tab/card fonts
+// and type sizes. Writes go through saveCategory so they sync like any
+// other category mutation; empty values reset to the app defaults.
 
 const HTTPS_RE = /^https:\/\//i;
 
@@ -24,43 +24,43 @@ const SIZE_OPTIONS = [
   ...FONT_SIZES.map((s) => ({ value: String(s.value), label: `${s.label} (${s.value}px)` })),
 ];
 
-export function CollectionStylePanel({
+export function CategoryStylePanel({
   onFooterChange,
 }: {
   onFooterChange?: (action: SettingsFooterAction | null) => void;
 }) {
-  const collections = useLiveQuery(
-    () => db.collections.filter((c) => !c.deletedAt).sortBy('sortOrder'),
+  const categories = useLiveQuery(
+    () => db.categories.filter((c) => !c.deletedAt).sortBy('sortOrder'),
     []
   );
   const [selectedId, setSelectedId] = useState('');
 
-  if (collections === undefined) {
+  if (categories === undefined) {
     return (
       <p className="p-2 text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
-        Loading collections…
+        Loading categories…
       </p>
     );
   }
-  if (collections.length === 0) {
+  if (categories.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-[var(--line)] p-8 text-center text-[calc(13px_*_var(--font-scale,_1))] text-[var(--muted)]">
-        No collections yet — create one first, then style it here.
+        No categories yet — create one first, then style it here.
       </p>
     );
   }
 
-  const active = collections.find((c) => c.id === selectedId) ?? collections[0];
+  const active = categories.find((c) => c.id === selectedId) ?? categories[0];
 
   return (
     <div className="mx-auto max-w-2xl p-2">
       <div className="settings-section">
-        <div className="settings-title">COLLECTION</div>
+        <div className="settings-title">CATEGORY</div>
         <Select
           value={active.id}
           onChange={setSelectedId}
-          aria-label="Choose collection"
-          options={collections.map((c) => ({
+          aria-label="Choose category"
+          options={categories.map((c) => ({
             value: c.id,
             label: (
               <span className="flex items-center gap-2">
@@ -74,45 +74,45 @@ export function CollectionStylePanel({
           }))}
         />
       </div>
-      {/* key remounts the form (and resets drafts) when the collection changes */}
-      <StyleForm key={active.id} collection={active} onFooterChange={onFooterChange} />
+      {/* key remounts the form (and resets drafts) when the category changes */}
+      <StyleForm key={active.id} category={active} onFooterChange={onFooterChange} />
     </div>
   );
 }
 
 function StyleForm({
-  collection,
+  category,
   onFooterChange,
 }: {
-  collection: Collection;
+  category: Category;
   onFooterChange?: (action: SettingsFooterAction | null) => void;
 }) {
   const toast = useToast();
   const siteConfig = useSiteConfig();
   const fontOptions = siteConfig.allowedFonts.length ? siteConfig.allowedFonts : FONT_FAMILIES;
 
-  const [color, setColor] = useState(collection.color ?? '');
+  const [color, setColor] = useState(category.color ?? '');
   const [wallpaper, setWallpaper] = useState(
-    collection.background?.type === 'url' ? collection.background.url : ''
+    category.background?.type === 'url' ? category.background.url : ''
   );
-  const [nameFont, setNameFont] = useState(collection.nameFontFamily ?? '');
-  const [cardFont, setCardFont] = useState(collection.cardFontFamily ?? '');
+  const [nameFont, setNameFont] = useState(category.nameFontFamily ?? '');
+  const [cardFont, setCardFont] = useState(category.cardFontFamily ?? '');
   const [titleSize, setTitleSize] = useState(
-    collection.titleFontSize ? String(collection.titleFontSize) : ''
+    category.titleFontSize ? String(category.titleFontSize) : ''
   );
   const [cardSize, setCardSize] = useState(
-    collection.cardFontSize ? String(collection.cardFontSize) : ''
+    category.cardFontSize ? String(category.cardFontSize) : ''
   );
   const [busy, setBusy] = useState(false);
 
-  const initialWallpaper = collection.background?.type === 'url' ? collection.background.url : '';
+  const initialWallpaper = category.background?.type === 'url' ? category.background.url : '';
   const dirty =
-    color !== (collection.color ?? '') ||
+    color !== (category.color ?? '') ||
     wallpaper !== initialWallpaper ||
-    nameFont !== (collection.nameFontFamily ?? '') ||
-    cardFont !== (collection.cardFontFamily ?? '') ||
-    titleSize !== (collection.titleFontSize ? String(collection.titleFontSize) : '') ||
-    cardSize !== (collection.cardFontSize ? String(collection.cardFontSize) : '');
+    nameFont !== (category.nameFontFamily ?? '') ||
+    cardFont !== (category.cardFontFamily ?? '') ||
+    titleSize !== (category.titleFontSize ? String(category.titleFontSize) : '') ||
+    cardSize !== (category.cardFontSize ? String(category.cardFontSize) : '');
 
   const wallpaperValid = !wallpaper.trim() || HTTPS_RE.test(wallpaper.trim());
 
@@ -129,9 +129,9 @@ function StyleForm({
     }
     setBusy(true);
     try {
-      await saveCollection(
+      await saveCategory(
         {
-          name: collection.name,
+          name: category.name,
           color: color || null,
           background: url ? { type: 'url', url } : null,
           nameFontFamily: nameFont || null,
@@ -139,9 +139,9 @@ function StyleForm({
           titleFontSize: titleSize ? Number(titleSize) : null,
           cardFontSize: cardSize ? Number(cardSize) : null,
         },
-        collection.id
+        category.id
       );
-      toast('success', `Style saved for "${collection.name}"`);
+      toast('success', `Style saved for "${category.name}"`);
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Could not save style');
     } finally {
@@ -156,13 +156,13 @@ function StyleForm({
     saveRef.current = save;
   });
   const discard = useCallback(() => {
-    setColor(collection.color ?? '');
+    setColor(category.color ?? '');
     setWallpaper(initialWallpaper);
-    setNameFont(collection.nameFontFamily ?? '');
-    setCardFont(collection.cardFontFamily ?? '');
-    setTitleSize(collection.titleFontSize ? String(collection.titleFontSize) : '');
-    setCardSize(collection.cardFontSize ? String(collection.cardFontSize) : '');
-  }, [collection, initialWallpaper]);
+    setNameFont(category.nameFontFamily ?? '');
+    setCardFont(category.cardFontFamily ?? '');
+    setTitleSize(category.titleFontSize ? String(category.titleFontSize) : '');
+    setCardSize(category.cardFontSize ? String(category.cardFontSize) : '');
+  }, [category, initialWallpaper]);
   useEffect(() => {
     onFooterChange?.({
       dirty,
@@ -178,7 +178,7 @@ function StyleForm({
       <div className="settings-section">
         <div className="settings-title">ACCENT COLOR</div>
         <ColorPicker
-          label="Collection accent color"
+          label="Category accent color"
           value={color}
           onChange={setColor}
           fallbackColor={systemAccentColor()}
@@ -186,7 +186,7 @@ function StyleForm({
           presets={swatches}
         />
         <small className="settings-help mt-2">
-          Tints the collection tab and card accents. Default follows the system accent color.
+          Tints the category tab and card accents. Default follows the system accent color.
         </small>
       </div>
 
@@ -226,14 +226,14 @@ function StyleForm({
         )}
         <small className="settings-help mt-2">
           <ImageIcon size={11} className="mr-1 inline" />
-          HTTPS image shown behind this collection's sites. Leave empty to use the app background.
+          HTTPS image shown behind this category's sites. Leave empty to use the app background.
         </small>
       </div>
 
       <div className="settings-section">
         <div className="settings-title">FONTS</div>
         <div className="flex flex-col gap-3">
-          <label className="collection-setting-label w-full">
+          <label className="category-setting-label w-full">
             Tab title font
             <FontSelector
               value={nameFont}
@@ -246,7 +246,7 @@ function StyleForm({
               }}
             />
           </label>
-          <label className="collection-setting-label w-full">
+          <label className="category-setting-label w-full">
             Site card font
             <FontSelector
               value={cardFont}
@@ -265,7 +265,7 @@ function StyleForm({
       <div className="settings-section">
         <div className="settings-title">SIZES</div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="collection-setting-label">
+          <label className="category-setting-label">
             Tab title size
             <Select
               className="mt-1"
@@ -275,7 +275,7 @@ function StyleForm({
               options={SIZE_OPTIONS}
             />
           </label>
-          <label className="collection-setting-label">
+          <label className="category-setting-label">
             Card text size
             <Select
               className="mt-1"

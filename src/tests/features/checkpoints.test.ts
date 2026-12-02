@@ -32,7 +32,7 @@ import {
 import { AUTOMATED_SYNC_KEY, DEVICE_ID_KEY, SYNC_ENABLED_KEY } from '../../shared/constants/config';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -211,9 +211,9 @@ describe('restoreCheckpoint', () => {
             single: async () => ({
               data: {
                 snapshot: {
-                  collections: [{ id: 'c1', name: 'Restored', sort_order: 0 }],
+                  categories: [{ id: 'c1', name: 'Restored', sort_order: 0 }],
                   bookmarks: [{ id: 'b1', name: 'BM', url: 'https://bm.com' }],
-                  memberships: [{ collection_id: 'c1', bookmark_id: 'b1' }],
+                  memberships: [{ category_id: 'c1', bookmark_id: 'b1' }],
                 },
               },
               error: null,
@@ -225,7 +225,7 @@ describe('restoreCheckpoint', () => {
     // current server snapshot (has an extra entity created after the checkpoint)
     mocks.supabaseRpc.mockResolvedValue({
       data: {
-        collections: [
+        categories: [
           { id: 'c1', name: 'Restored' },
           { id: 'c-new', name: 'Newer' },
         ],
@@ -234,7 +234,7 @@ describe('restoreCheckpoint', () => {
       error: null,
     });
 
-    await db.collections.put({
+    await db.categories.put({
       id: 'junk',
       name: 'Junk',
       sortOrder: 0,
@@ -247,17 +247,17 @@ describe('restoreCheckpoint', () => {
     await restoreCheckpoint('cp-old');
 
     // local tables rebuilt from snapshot
-    expect((await db.collections.get('c1'))?.name).toBe('Restored');
+    expect((await db.categories.get('c1'))?.name).toBe('Restored');
     expect(await db.bookmarks.get('b1')).toBeTruthy();
     expect(await db.memberships.get('c1:b1')).toBeTruthy();
-    expect(await db.collections.get('junk')).toBeUndefined();
+    expect(await db.categories.get('junk')).toBeUndefined();
     // pre_restore recovery point was created first
     expect(mocks.rpc).toHaveBeenCalledWith('keeper_create_checkpoint', {
       p_type: 'pre_restore',
     });
-    // tombstone queued for the post-checkpoint collection
+    // tombstone queued for the post-checkpoint category
     const dels = (await db.mutations.toArray()).filter(
-      (m) => m.entityType === 'collection' && m.op === 'delete'
+      (m) => m.entityType === 'category' && m.op === 'delete'
     );
     expect(dels.some((m) => m.entityId === 'c-new')).toBe(true);
     expect(await kvGet('restoreCompletedAt')).toBeTruthy();

@@ -1,6 +1,16 @@
 import { useLayoutEffect, useRef, type DependencyList, type RefObject } from 'react';
 import gsap from 'gsap';
 
+// GSAP runs outside CSS, so the base-layer prefers-reduced-motion rules
+// don't reach it — check the media query before starting any tween.
+export function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 // Fades/slides the referenced element (or its `selector` descendants) in on
 // mount and whenever `deps` change. Kills the tween on cleanup/re-run.
 export function useGsapEnter<T extends HTMLElement = HTMLDivElement>(
@@ -11,7 +21,7 @@ export function useGsapEnter<T extends HTMLElement = HTMLDivElement>(
   const { selector, y = 14, duration = 0.32, delay = 0, stagger = 0 } = opts;
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || prefersReducedMotion()) return;
     const targets = selector ? el.querySelectorAll(selector) : el;
     if ((targets as NodeListOf<Element>).length === 0) return;
     const tween = gsap.fromTo(
@@ -39,7 +49,7 @@ export function useGsapEnter<T extends HTMLElement = HTMLDivElement>(
 export function useGsapOverlay<T extends HTMLElement = HTMLDivElement>(active = true) {
   const ref = useRef<T | null>(null);
   useLayoutEffect(() => {
-    if (!active) return;
+    if (!active || prefersReducedMotion()) return;
     const root = ref.current;
     if (!root) return;
     const panel = root.firstElementChild as HTMLElement | null;

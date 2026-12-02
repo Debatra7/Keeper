@@ -98,13 +98,39 @@ Deno.serve(async (req: Request) => {
 
   // Optional { days } in the request body selects the reporting window.
   // 0 means lifetime (all retained events); absent/invalid keeps the default.
+  // { action: 'run-rollup' } triggers the scheduled rollup + purge manually —
+  // this is the fallback path when pg_cron is unavailable on the Supabase plan.
   let rangeDays = EVENT_WINDOW_DAYS;
+  let action: string | null = null;
   try {
-    const body = (await req.json().catch(() => ({}))) as { days?: unknown };
+    const body = (await req.json().catch(() => ({}))) as {
+      days?: unknown;
+      action?: unknown;
+    };
     const d = Number(body?.days);
     if (Number.isFinite(d) && d >= 0) rangeDays = Math.min(3650, Math.floor(d));
+    if (typeof body?.action === 'string') action = body.action;
   } catch {
     // keep default
+  }
+
+  if (action === 'run-rollup') {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const { error: rollupError } = await supabase.rpc('keeper_rollup_analytics', {
+      p_date: yesterday,
+    });
+    const { data: purge, error: purgeError } = await supabase.rpc('keeper_purge_analytics');
+    return json({
+      ok: !rollupError && !purgeError,
+      rollupDate: yesterday,
+      purge,
+      errors: {
+        rollup: rollupError?.message ?? null,
+        purge: purgeError?.message ?? null,
+      },
+    });
   }
   const lifetime = rangeDays === 0;
   // Fetch at least 30 days so the fixed traffic windows (24h/7d/30d) stay
@@ -324,6 +350,211 @@ Deno.serve(async (req: Request) => {
     : 0;
   const signupsInRange = [...dailySignups.values()].reduce((s, n) => s + n, 0);
 
+  // ---- Rollup-backed metrics (keeper_analytics_daily) ----
+  // Server-side aggregates are the trustworthy source for headline numbers;
+  // the raw-event scan above remains for drill-downs.
+  const rollups: {
+    date: string;
+    metrics: Record<string, number>;
+  }[] = [];
+  try {
+    let mq = supabase
+      .from('keeper_analytics_daily')
+      .select('metric_date, metric_name, dimensions, metric_value')
+      .order('metric_date', { ascending: true })
+      .limit(20000);
+    if (!lifetime) {
+      mq = mq.gte('metric_date', new Date(rangeCutoff).toISOString().slice(0, 10));
+    }
+    const { data: metricRows, error: metricError } = await mq;
+    if (metricError) throw metricError;
+    const byDate = new Map<string, Record<string, number>>();
+    for (const r of metricRows ?? []) {
+      const row = r as {
+        metric_date: string;
+        metric_name: string;
+        dimensions: Record<string, unknown> | null;
+        metric_value: number | string;
+      };
+      const date = String(row.metric_date).slice(0, 10);
+      const bucket = byDate.get(date) ?? {};
+      const dim = row.dimensions ?? {};
+      const dimKey = Object.keys(dim).length
+        ? `${row.metric_name}:${JSON.stringify(dim)}`
+        : row.metric_name;
+      bucket[dimKey] = Number(row.metric_value) || 0;
+      byDate.set(date, bucket);
+    }
+    for (const [date, metrics] of [...byDate.entries()].sort()) {
+      rollups.push({ date, metrics });
+    }
+  } catch (err) {
+    console.warn('admin-analytics: daily metrics query failed', err);
+  }
+  const latestRollup = rollups.length ? rollups[rollups.length - 1].metrics : {};
+  const num = (m: Record<string, number>, key: string) => m[key] ?? 0;
+
+  // ---- Retention cohorts from compact actor-days (registered users) ----
+  // Cohort = ISO week of the user's first recorded activity; retention is the
+  // share of the cohort active exactly N days after their first day.
+  const cohorts: {
+    cohort: string;
+    size: number;
+    d1: number | null;
+    d7: number | null;
+    d30: number | null;
+  }[] = [];
+  try {
+    const cohortCutoff = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10);
+    type ActorDayRow = { user_id: string; event_date: string };
+    const actorRows: ActorDayRow[] = [];
+    for (let page = 0; page < 60; page++) {
+      const { data, error } = await supabase
+        .from('keeper_analytics_actor_days')
+        .select('user_id, event_date')
+        .not('user_id', 'is', null)
+        .gte('event_date', cohortCutoff)
+        .range(page * 1000, page * 1000 + 999);
+      if (error) throw error;
+      const chunk = (data ?? []) as ActorDayRow[];
+      actorRows.push(...chunk);
+      if (chunk.length < 1000) break;
+    }
+    // user_id -> set of active days (ISO dates).
+    const datesByUser = new Map<string, Set<string>>();
+    for (const r of actorRows) {
+      const set = datesByUser.get(r.user_id) ?? new Set<string>();
+      set.add(String(r.event_date).slice(0, 10));
+      datesByUser.set(r.user_id, set);
+    }
+    const nowMs = Date.now();
+    const cohortMap = new Map<
+      string,
+      { size: number; m1: number; h1: number; m7: number; h7: number; m30: number; h30: number }
+    >();
+    for (const dates of datesByUser.values()) {
+      const first = [...dates].sort()[0];
+      // ISO week (Monday) of first activity.
+      const d = new Date(`${first}T00:00:00Z`);
+      const dow = (d.getUTCDay() + 6) % 7;
+      d.setUTCDate(d.getUTCDate() - dow);
+      const cohortKey = d.toISOString().slice(0, 10);
+      const bucket = cohortMap.get(cohortKey) ?? {
+        size: 0,
+        m1: 0,
+        h1: 0,
+        m7: 0,
+        h7: 0,
+        m30: 0,
+        h30: 0,
+      };
+      bucket.size += 1;
+      const firstMs = Date.parse(`${first}T00:00:00Z`);
+      for (const n of [1, 7, 30] as const) {
+        // Only users whose N-day mark has passed count toward that denominator.
+        if (firstMs + n * 864e5 > nowMs) continue;
+        const m = `m${n}` as const;
+        const h = `h${n}` as const;
+        bucket[m] += 1;
+        const target = new Date(firstMs + n * 864e5).toISOString().slice(0, 10);
+        if (dates.has(target)) bucket[h] += 1;
+      }
+      cohortMap.set(cohortKey, bucket);
+    }
+    const pct = (hit: number, measurable: number) =>
+      measurable ? Math.round((hit / measurable) * 100) : null;
+    cohorts.push(
+      ...[...cohortMap.entries()]
+        .sort((a, b) => b[0].localeCompare(a[0]))
+        .slice(0, 16)
+        .map(([cohort, b]) => ({
+          cohort,
+          size: b.size,
+          d1: pct(b.h1, b.m1),
+          d7: pct(b.h7, b.m7),
+          d30: pct(b.h30, b.m30),
+        }))
+    );
+  } catch (err) {
+    console.warn('admin-analytics: cohort query failed', err);
+  }
+
+  // ---- Anonymous → registered conversion ----
+  let conversion: {
+    linkedActors: number;
+    anonymousActorsInWindow: number;
+    rate: number | null;
+  } | null = null;
+  try {
+    const { count, error } = await supabase
+      .from('keeper_analytics_identity_links')
+      .select('anonymous_id', { count: 'exact', head: true });
+    if (error) throw error;
+    // Every client sends its pseudonymous anonymous_id (even when signed in),
+    // so distinct anonymous_ids approximate the anonymous-visitor population.
+    const anonActors = new Set(
+      inRange.filter((r) => r.anonymous_id).map((r) => r.anonymous_id)
+    );
+    conversion = {
+      linkedActors: count ?? 0,
+      anonymousActorsInWindow: anonActors.size,
+      rate: anonActors.size ? Math.round(((count ?? 0) / anonActors.size) * 100) : null,
+    };
+  } catch (err) {
+    console.warn('admin-analytics: conversion query failed', err);
+  }
+
+  // ---- Ops telemetry health (last 30 days) ----
+  const opsHealth: {
+    name: string;
+    count: number;
+    errors: number;
+    avgDurationMs: number | null;
+    p95DurationMs: number | null;
+  }[] = [];
+  try {
+    const opsSince = new Date(Date.now() - 30 * 864e5).toISOString();
+    const { data: opsRows, error: opsError } = await supabase
+      .from('keeper_ops_events')
+      .select('event_name, duration_ms, error_code')
+      .gte('occurred_at', opsSince)
+      .order('occurred_at', { ascending: false })
+      .limit(MAX_EVENT_ROWS);
+    if (opsError) throw opsError;
+    const groups = new Map<
+      string,
+      { count: number; errors: number; durations: number[] }
+    >();
+    for (const r of opsRows ?? []) {
+      const row = r as {
+        event_name: string;
+        duration_ms: number | null;
+        error_code: string | null;
+      };
+      const g = groups.get(row.event_name) ?? { count: 0, errors: 0, durations: [] };
+      g.count += 1;
+      if (row.error_code) g.errors += 1;
+      if (typeof row.duration_ms === 'number') g.durations.push(row.duration_ms);
+      groups.set(row.event_name, g);
+    }
+    for (const [name, g] of [...groups.entries()].sort((a, b) => b[1].count - a[1].count)) {
+      const durations = g.durations.sort((a, b) => a - b);
+      opsHealth.push({
+        name,
+        count: g.count,
+        errors: g.errors,
+        avgDurationMs: durations.length
+          ? Math.round(durations.reduce((s, v) => s + v, 0) / durations.length)
+          : null,
+        p95DurationMs: durations.length
+          ? durations[Math.min(durations.length - 1, Math.floor(durations.length * 0.95))]
+          : null,
+      });
+    }
+  } catch (err) {
+    console.warn('admin-analytics: ops events query failed', err);
+  }
+
   return json({
     windowDays: lifetime ? Math.min(365, Math.max(1, spanDays)) : rangeDays,
     rangeDays,
@@ -357,5 +588,17 @@ Deno.serve(async (req: Request) => {
         .pop(),
     })),
     signupPlatforms: ranked(signupPlatforms),
+    // Rollup-backed sections (require the analytics expansion migration).
+    activity: {
+      dau: num(latestRollup, 'dau'),
+      wau: num(latestRollup, 'wau'),
+      mau: num(latestRollup, 'mau'),
+      newActors: num(latestRollup, 'new_actors'),
+      registeredActive: num(latestRollup, 'registered_active'),
+    },
+    rollups,
+    cohorts,
+    conversion,
+    opsHealth,
   });
 });

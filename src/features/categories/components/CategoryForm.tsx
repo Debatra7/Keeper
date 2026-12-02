@@ -1,29 +1,30 @@
 import { useState, type FormEvent } from 'react';
 import { Modal } from '../../../shared/components/Modal';
-import { saveCollection, deleteCollection } from '../../../infrastructure/local-store/writes';
+import { saveCategory, deleteCategory } from '../../../infrastructure/local-store/writes';
 import { useToast } from '../../../shared/components/Toast';
 import { ColorPicker } from '../../../shared/components/ColorPicker';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
-import type { Collection } from '../../../shared/types/domain';
+import { track } from '../../analytics/service';
+import type { Category } from '../../../shared/types/domain';
 import { ACCENT_PALETTE } from '../../../shared/constants/config';
 import { systemAccentColor } from '../../../shared/utilities/core';
 
-export function CollectionForm({
+export function CategoryForm({
   open,
   onClose,
-  collection,
+  category,
 }: {
   open: boolean;
   onClose: () => void;
-  collection?: Collection | null;
+  category?: Category | null;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
   const { refreshLimits, isAnonymous } = useWorkspace();
-  const [name, setName] = useState(collection?.name ?? '');
-  const [description, setDescription] = useState(collection?.description ?? '');
-  const [color, setColor] = useState(collection?.color ?? '');
+  const [name, setName] = useState(category?.name ?? '');
+  const [description, setDescription] = useState(category?.description ?? '');
+  const [color, setColor] = useState(category?.color ?? '');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -31,34 +32,35 @@ export function CollectionForm({
     if (!name.trim()) return;
     setBusy(true);
     try {
-      await saveCollection(
+      await saveCategory(
         { name: name.trim(), description: description || null, color: color || null },
-        collection?.id
+        category?.id
       );
+      if (!category) void track('category_created', { source: 'form' });
       await refreshLimits();
       onClose();
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : 'Failed to save collection');
+      toast('error', err instanceof Error ? err.message : 'Failed to save category');
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async () => {
-    if (!collection) return;
+    if (!category) return;
     const ok = await confirm({
-      title: 'Delete collection?',
-      message: `Delete "${collection.name}"? Bookmarks are kept.`,
+      title: 'Delete category?',
+      message: `Delete "${category.name}"? Bookmarks are kept.`,
       confirmLabel: 'Delete',
       tone: 'danger',
     });
     if (!ok) return;
-    await deleteCollection(collection.id);
+    await deleteCategory(category.id);
     onClose();
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={collection ? 'Edit collection' : 'New collection'}>
+    <Modal open={open} onClose={onClose} title={category ? 'Edit category' : 'New category'}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div>
           <label className="label-text">Name</label>
@@ -83,7 +85,7 @@ export function CollectionForm({
         <div>
           <label className="label-text">Color</label>
           <ColorPicker
-            label="Collection color"
+            label="Category color"
             value={color}
             onChange={setColor}
             fallbackColor={systemAccentColor()}
@@ -93,11 +95,11 @@ export function CollectionForm({
         </div>
         {isAnonymous && (
           <p className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
-            Anonymous mode: collections are stored only on this device (limit applies).
+            Anonymous mode: categories are stored only on this device (limit applies).
           </p>
         )}
         <div className="mt-2 flex items-center justify-between">
-          {collection ? (
+          {category ? (
             <button type="button" className="btn danger" onClick={() => void remove()}>
               Delete
             </button>

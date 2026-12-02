@@ -251,7 +251,7 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
           {schedule.enabled && (
             <>
               <div className="grid gap-x-3 sm:grid-cols-2">
-                <label className="collection-setting-label">
+                <label className="category-setting-label">
                   Frequency
                   <Select
                     className="mt-2"
@@ -268,7 +268,7 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
                   />
                 </label>
                 {schedule.frequency !== 'custom' ? (
-                  <label className="collection-setting-label">
+                  <label className="category-setting-label">
                     Time
                     <input
                       type="time"
@@ -278,7 +278,7 @@ export function CheckpointsPanel({ onClose }: { onClose: () => void }) {
                     />
                   </label>
                 ) : (
-                  <label className="collection-setting-label">
+                  <label className="category-setting-label">
                     Every (hours)
                     <input
                       type="number"
@@ -427,7 +427,7 @@ function PreviewRow({ primary, secondary }: { primary: string; secondary?: strin
 }
 
 function CheckpointPreview({ snap }: { snap: Snapshot }) {
-  const collections = snap.collections ?? [];
+  const categories = snap.categories ?? [];
   const bookmarks = snap.bookmarks ?? [];
   const widgets = snap.widgets ?? [];
   const lists = snap.lists ?? [];
@@ -436,7 +436,7 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
   const memberships = snap.memberships ?? [];
 
   const empty =
-    collections.length + bookmarks.length + widgets.length + lists.length + themes.length === 0;
+    categories.length + bookmarks.length + widgets.length + lists.length + themes.length === 0;
 
   if (empty) {
     return (
@@ -448,13 +448,13 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
 
   return (
     <div className="flex flex-col">
-      <PreviewSection title="Collections" count={collections.length}>
-        {collections.slice(0, PREVIEW_LIMIT).map((c) => (
+      <PreviewSection title="Categories" count={categories.length}>
+        {categories.slice(0, PREVIEW_LIMIT).map((c) => (
           <PreviewRow key={c.id} primary={String(c.name ?? 'Untitled')} />
         ))}
-        {collections.length > PREVIEW_LIMIT && (
+        {categories.length > PREVIEW_LIMIT && (
           <p className="px-2.5 text-[calc(11px_*_var(--font-scale,_1))] text-[var(--muted)]">
-            +{collections.length - PREVIEW_LIMIT} more
+            +{categories.length - PREVIEW_LIMIT} more
           </p>
         )}
       </PreviewSection>
@@ -474,7 +474,7 @@ function CheckpointPreview({ snap }: { snap: Snapshot }) {
         )}
       </PreviewSection>
 
-      <PreviewSection title="Collection memberships" count={memberships.length} />
+      <PreviewSection title="Category memberships" count={memberships.length} />
 
       <PreviewSection title="Widgets" count={widgets.length}>
         {widgets.slice(0, PREVIEW_LIMIT).map((w) => (

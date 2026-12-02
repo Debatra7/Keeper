@@ -164,7 +164,7 @@ export function ListsPanel() {
           {(lists ?? []).map((l) => (
             <div key={l.id} className="group flex items-center">
               <button
-                className={`collection-tab flex-1 ${activeId === l.id ? 'selected' : ''}`}
+                className={`category-tab flex-1 ${activeId === l.id ? 'selected' : ''}`}
                 onClick={() => setSelected(l.id)}
                 onContextMenu={(event) => openListMenu(event, l)}
               >

@@ -1,13 +1,13 @@
 import { db, kvGet, kvSet } from '../../infrastructure/local-store/db';
 import { rpc, isSupabaseConfigured, supabase } from '../../infrastructure/supabase/client';
 import {
-  saveCollection,
+  saveCategory,
   saveBookmark,
   saveWidget,
   saveList,
   saveListItem,
   saveTheme,
-  addToCollection,
+  addToCategory,
 } from '../../infrastructure/local-store/writes';
 import { queueMutation, withoutMutationActivity } from '../../infrastructure/sync-engine/engine';
 import { logActivity } from '../activity/service';
@@ -74,7 +74,7 @@ export async function listCheckpoints(): Promise<CheckpointMeta[]> {
 }
 
 export interface Snapshot {
-  collections?: Record<string, any>[];
+  categories?: Record<string, any>[];
   bookmarks?: Record<string, any>[];
   memberships?: Record<string, any>[];
   widgets?: Record<string, any>[];
@@ -91,7 +91,21 @@ export async function fetchCheckpointSnapshot(id: string): Promise<Snapshot> {
     .eq('id', id)
     .single();
   if (error || !data) throw new Error('checkpoint_not_found');
-  return data.snapshot as Snapshot;
+  const snap = {
+    ...(data.snapshot as Snapshot & { collections?: Record<string, any>[] }),
+  };
+  // Pre-rename checkpoints stored categories under "collections" and memberships
+  // under "collection_id"; normalize on read.
+  if (snap.categories == null && snap.collections != null) snap.categories = snap.collections;
+  delete snap.collections;
+  if (snap.memberships) {
+    snap.memberships = snap.memberships.map((m) =>
+      m.category_id == null && m.collection_id != null
+        ? { ...m, category_id: m.collection_id }
+        : m
+    );
+  }
+  return snap;
 }
 
 export async function restoreCheckpoint(id: string): Promise<void> {
@@ -111,13 +125,13 @@ async function restoreCheckpointInner(id: string): Promise<void> {
   const { data: curSnap, error: curErr } = await supabase.rpc('keeper_workspace_snapshot');
   if (curErr) throw new Error('restore_preflight_failed');
   const cur = (curSnap ?? {}) as {
-    collections?: { id: string }[];
+    categories?: { id: string }[];
     bookmarks?: { id: string }[];
     widgets?: { id: string }[];
     lists?: { id: string }[];
     themes?: { id: string }[];
   };
-  const snapColIds = new Set(((snap.collections ?? []) as { id: string }[]).map((c) => c.id));
+  const snapColIds = new Set(((snap.categories ?? []) as { id: string }[]).map((c) => c.id));
   const snapBmIds = new Set(((snap.bookmarks ?? []) as { id: string }[]).map((b) => b.id));
   const snapWIds = new Set(((snap.widgets ?? []) as { id: string }[]).map((w) => w.id));
   const snapLIds = new Set(((snap.lists ?? []) as { id: string }[]).map((l) => l.id));
@@ -125,7 +139,7 @@ async function restoreCheckpointInner(id: string): Promise<void> {
 
   // 4. wipe local entity tables (mutations below rebuild server state)
   await Promise.all([
-    db.collections.clear(),
+    db.categories.clear(),
     db.bookmarks.clear(),
     db.memberships.clear(),
     db.widgets.clear(),
@@ -138,8 +152,8 @@ async function restoreCheckpointInner(id: string): Promise<void> {
 
   // 4. replay snapshot through normal write helpers (enqueues mutations)
   const colIds = new Set<string>();
-  for (const c of snap.collections ?? []) {
-    const row = await saveCollection(
+  for (const c of snap.categories ?? []) {
+    const row = await saveCategory(
       {
         name: c.name,
         description: c.description,
@@ -167,8 +181,8 @@ async function restoreCheckpointInner(id: string): Promise<void> {
     bmIds.add(b.id);
   }
   for (const m of snap.memberships ?? []) {
-    if (colIds.has(m.collection_id) && bmIds.has(m.bookmark_id)) {
-      await addToCollection(m.bookmark_id, m.collection_id, m.sort_order ?? 0);
+    if (colIds.has(m.category_id) && bmIds.has(m.bookmark_id)) {
+      await addToCategory(m.bookmark_id, m.category_id, m.sort_order ?? 0);
     }
   }
   for (const w of snap.widgets ?? []) {
@@ -209,9 +223,9 @@ async function restoreCheckpointInner(id: string): Promise<void> {
   }
 
   // 5. tombstone server entities that did not exist at checkpoint time
-  const del = (entityType: 'collection' | 'bookmark' | 'widget' | 'list' | 'theme', id: string) =>
+  const del = (entityType: 'category' | 'bookmark' | 'widget' | 'list' | 'theme', id: string) =>
     queueMutation({ mutationId: uuid(), entityType, entityId: id, op: 'delete', data: {} });
-  for (const c of cur.collections ?? []) if (!snapColIds.has(c.id)) await del('collection', c.id);
+  for (const c of cur.categories ?? []) if (!snapColIds.has(c.id)) await del('category', c.id);
   for (const b of cur.bookmarks ?? []) if (!snapBmIds.has(b.id)) await del('bookmark', b.id);
   for (const w of cur.widgets ?? []) if (!snapWIds.has(w.id)) await del('widget', w.id);
   for (const l of cur.lists ?? []) if (!snapLIds.has(l.id)) await del('list', l.id);

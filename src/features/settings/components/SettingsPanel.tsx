@@ -31,6 +31,7 @@ import { db } from '../../../infrastructure/local-store/db';
 import { saveSettings, saveProfile } from '../../../infrastructure/local-store/writes';
 import { rpc, isSupabaseConfigured } from '../../../infrastructure/supabase/client';
 import { useAuth } from '../../auth/AuthProvider';
+import { track } from '../../analytics/service';
 import { maskEmail } from '../../auth/hooks/useDisplayEmail';
 import { useToast } from '../../../shared/components/Toast';
 import { useConfirm, useAlert } from '../../../shared/components/ConfirmDialog';
@@ -47,7 +48,7 @@ import { CheckpointsPanel } from '../../checkpoints/components/CheckpointsPanel'
 import { TransferPanel } from '../../import-export/components/TransferPanel';
 import { ActivityPanel } from '../../activity/components/ActivityPanel';
 import { ThemesPanel } from '../../themes/components/ThemesPanel';
-import { CollectionStylePanel } from '../../collections/components/CollectionStylePanel';
+import { CategoryStylePanel } from '../../categories/components/CategoryStylePanel';
 import { WidgetSettingsPanel } from '../../widgets/components/WidgetSettingsPanel';
 import type { WidgetSettingsKind } from '../../widgets/services/widgetConfig';
 import type { SettingsFooterAction } from '../footer';
@@ -59,6 +60,7 @@ import {
   userSettingsWithSiteDefaults,
 } from '../services/theme';
 import { BackgroundImagePicker } from './BackgroundImagePicker';
+import { UserBlendEditor } from './UserBlendEditor';
 import { ManualPanel } from './ManualPanel';
 import { AboutPanel } from './AboutPanel';
 import {
@@ -70,13 +72,13 @@ import { factoryReset, type ResetScope } from '../services/reset';
 import { useGsapEnter } from '../../../shared/hooks/useGsap';
 
 export type SettingsSection =
-  'appearance' | 'collections' | 'profile' | 'data' | 'widgets' | 'help' | 'about';
+  'appearance' | 'categories' | 'profile' | 'data' | 'widgets' | 'help' | 'about';
 type Section = SettingsSection;
 type DataTool = 'sync' | 'checkpoints' | 'transfer' | 'activity' | 'account';
 type WidgetSub = WidgetSettingsKind;
 
 const DATA_TOOLS: { key: DataTool; label: string; icon: LucideIcon }[] = [
-  { key: 'sync', label: 'Sync diagnostics', icon: Cloud },
+  { key: 'sync', label: 'Sync', icon: Cloud },
   { key: 'checkpoints', label: 'Checkpoints', icon: History },
   { key: 'transfer', label: 'Import / export', icon: ArrowLeftRight },
   { key: 'activity', label: 'Activity', icon: Activity },
@@ -96,7 +98,7 @@ const TOOL_HEADINGS: Record<DataTool, { eyebrow: string; title: string; blurb: s
   transfer: {
     eyebrow: 'DATA / TRANSFER',
     title: 'Import / export',
-    blurb: 'Move collections, bookmarks, and settings between devices.',
+    blurb: 'Move categories, bookmarks, and settings between devices.',
   },
   activity: {
     eyebrow: 'DATA / HISTORY',
@@ -167,7 +169,7 @@ const DATE_STYLE_OPTIONS = [
 const NAV: { key: Section; label: string; icon: LucideIcon }[] = [
   { key: 'profile', label: 'Profile', icon: User },
   { key: 'appearance', label: 'Appearance', icon: Palette },
-  { key: 'collections', label: 'Collections', icon: Folder },
+  { key: 'categories', label: 'Categories', icon: Folder },
   { key: 'widgets', label: 'Widgets', icon: LayoutDashboard },
   { key: 'data', label: 'Data', icon: Database },
   { key: 'help', label: 'Guide', icon: BookOpen },
@@ -185,7 +187,7 @@ const SUBS: Record<Section, { key: string; label: string; icon: LucideIcon }[]> 
     { key: 'font', label: 'Font & size', icon: Type },
     { key: 'themes', label: 'Themes', icon: ThemesIcon },
   ],
-  collections: [{ key: 'style', label: 'Styling', icon: Palette }],
+  categories: [{ key: 'style', label: 'Styling', icon: Palette }],
   widgets: [
     { key: 'clock', label: 'Clock', icon: Clock3 },
     { key: 'calendar', label: 'Calendar', icon: CalendarDays },
@@ -207,10 +209,10 @@ const HEADINGS: Record<Section, { eyebrow: string; title: string; blurb: string 
     title: 'Appearance',
     blurb: 'Changes take effect when you save.',
   },
-  collections: {
+  categories: {
     eyebrow: 'ORGANIZE YOUR CONTENT',
-    title: 'Collections',
-    blurb: 'Styling for your collections.',
+    title: 'Categories',
+    blurb: 'Styling for your categories.',
   },
   widgets: {
     eyebrow: 'PERSONALIZE YOUR DASHBOARD',
@@ -258,7 +260,7 @@ export function SettingsPanel({
   const [expanded, setExpanded] = useState<Record<Section, boolean>>({
     profile: false,
     appearance: false,
-    collections: false,
+    categories: false,
     widgets: initialSection === 'widgets',
     data: initialSection === 'data',
     help: false,
@@ -267,7 +269,7 @@ export function SettingsPanel({
   const [subs, setSubs] = useState<Record<Section, string | null>>(() => ({
     profile: null,
     appearance: null,
-    collections: null,
+    categories: null,
     widgets: null,
     data: null,
     help: null,
@@ -288,6 +290,8 @@ export function SettingsPanel({
   const [bgMode, setBgMode] = useState<UserSettings['backgroundMode']>(null);
   const [c1, setC1] = useState('');
   const [c2, setC2] = useState('');
+  // Gradient stops beyond the first two (Blend mode supports up to 7).
+  const [extraColors, setExtraColors] = useState<string[]>([]);
   const [bgImage, setBgImage] = useState<ImageRef>(null);
   const [wallpaperUrls, setWallpaperUrls] = useState<string[]>([]);
   const [font, setFont] = useState('');
@@ -302,7 +306,7 @@ export function SettingsPanel({
   const [resetting, setResetting] = useState<ResetScope | null>(null);
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  // Unsaved-change report from editable sub-panels (widget/collection style);
+  // Unsaved-change report from editable sub-panels (widget/category style);
   // rendered as the shared footer Save button at the bottom of the modal.
   const [panelFooter, setPanelFooter] = useState<SettingsFooterAction | null>(null);
   const reportFooter = useCallback(
@@ -322,8 +326,9 @@ export function SettingsPanel({
     // userSettingsWithSiteDefaults for display and preview.
     setAccent(settings?.accentColor ?? '');
     setBgMode(settings?.backgroundMode ?? null);
-    setC1(settings?.backgroundColor1 ?? '');
-    setC2(settings?.backgroundColor2 ?? '');
+    setC1(settings?.backgroundColor1 ?? settings?.backgroundColors?.[0] ?? '');
+    setC2(settings?.backgroundColor2 ?? settings?.backgroundColors?.[1] ?? '');
+    setExtraColors(settings?.backgroundColors?.slice(2) ?? []);
     setBgImage(settings?.backgroundImage ?? null);
     setWallpaperUrls(settings?.wallpaperUrls ?? []);
     setFont(settings?.fontFamily ?? '');
@@ -338,6 +343,24 @@ export function SettingsPanel({
     setDisplayName(profile.displayName ?? '');
     setHideEmail(profile.hideEmail);
   }, [profile]);
+
+  // Resolved gradient stops for Blend mode: '' entries follow the site
+  // defaults, extras are always concrete picks. backgroundColors is only
+  // persisted when the user added stops beyond the first two — a plain
+  // two-color gradient keeps flowing through backgroundColor1/2 so admin
+  // default changes still propagate.
+  const bgModeView = bgMode === 'upload' ? 'image' : bgMode;
+  const gradientStops = useMemo(
+    () =>
+      [c1, c2, ...extraColors].map(
+        (c, i) =>
+          c ||
+          (i === 0 ? siteConfig.defaultColor1 || '#0b0d10' : siteConfig.defaultColor2 || '#1c1f26')
+      ),
+    [c1, c2, extraColors, siteConfig]
+  );
+  const gradientColors = bgModeView === 'gradient' && extraColors.length > 0 ? gradientStops : null;
+
   // Live-preview theme changes across the whole UI; restored on close unless saved.
   // Uploaded wallpapers resolve to signed URLs asynchronously.
   useEffect(() => {
@@ -350,6 +373,7 @@ export function SettingsPanel({
           backgroundMode: bgMode,
           backgroundColor1: c1 || null,
           backgroundColor2: c2 || null,
+          backgroundColors: gradientColors,
           backgroundImage: bgImage,
           fontFamily: font || null,
           uiSize,
@@ -378,6 +402,8 @@ export function SettingsPanel({
     bgMode,
     c1,
     c2,
+    extraColors,
+    gradientColors,
     bgImage,
     font,
     uiSize,
@@ -419,6 +445,7 @@ export function SettingsPanel({
         backgroundMode: bgMode,
         backgroundColor1: c1 || null,
         backgroundColor2: c2 || null,
+        backgroundColors: gradientColors,
         backgroundImage: bgImage,
         wallpaperUrls: wallpaperUrls.length ? wallpaperUrls : null,
         fontFamily: font || null,
@@ -431,6 +458,7 @@ export function SettingsPanel({
       await saveSettings(overrides);
       await saveProfile({ displayName: displayName || null, hideEmail });
       persistedRef.current = userSettingsWithSiteDefaults(overrides, siteConfig);
+      void track('settings_changed', { source: 'settings' });
       toast('success', 'Settings saved');
     } finally {
       setSaving(false);
@@ -447,6 +475,7 @@ export function SettingsPanel({
     if (!ok) return;
     try {
       await rpc('keeper_request_deletion');
+      void track('deletion_requested', { source: 'settings' });
       toast('warning', 'Account deletion scheduled — 14-day grace period');
       setDeletion(new Date(Date.now() + 14 * 86400_000).toISOString());
     } catch (e) {
@@ -455,6 +484,7 @@ export function SettingsPanel({
   };
   const cancelDeletion = async () => {
     await rpc('keeper_cancel_deletion');
+    void track('deletion_cancelled', { source: 'settings' });
     setDeletion(null);
     toast('success', 'Deletion cancelled');
   };
@@ -477,7 +507,7 @@ export function SettingsPanel({
   const editable = (section === 'appearance' || section === 'profile') && !themesActive;
   const isPanelSection =
     section === 'data' ||
-    section === 'collections' ||
+    section === 'categories' ||
     section === 'widgets' ||
     section === 'help' ||
     section === 'about' ||
@@ -492,6 +522,7 @@ export function SettingsPanel({
     bgMode !== (persisted?.backgroundMode ?? null) ||
     c1 !== (persisted?.backgroundColor1 ?? '') ||
     c2 !== (persisted?.backgroundColor2 ?? '') ||
+    JSON.stringify(extraColors) !== JSON.stringify((persisted?.backgroundColors ?? []).slice(2)) ||
     JSON.stringify(bgImage) !== JSON.stringify(persisted?.backgroundImage ?? null) ||
     JSON.stringify(wallpaperUrls) !== JSON.stringify(persisted?.wallpaperUrls ?? []) ||
     font !== (persisted?.fontFamily ?? '') ||
@@ -509,6 +540,7 @@ export function SettingsPanel({
     setBgMode(persisted?.backgroundMode ?? null);
     setC1(persisted?.backgroundColor1 ?? '');
     setC2(persisted?.backgroundColor2 ?? '');
+    setExtraColors((persisted?.backgroundColors ?? []).slice(2));
     setBgImage(persisted?.backgroundImage ?? null);
     setWallpaperUrls(persisted?.wallpaperUrls ?? []);
     setFont(persisted?.fontFamily ?? '');
@@ -565,7 +597,7 @@ export function SettingsPanel({
     // a slide-to-delete gate so a stray click can never fire it.
     await alert({
       title: 'This cannot be undone',
-      message: `${opt?.label ?? 'Delete data'} will permanently remove:\n\n${scope === 'local' ? '• All collections, bookmarks, widgets, lists, themes, and settings stored on this device\n• You will be signed out; cloud data is kept' : scope === 'cloud' ? '• All checkpoints and uploaded files in the cloud\n• The entire synced workspace (collections, bookmarks, widgets, lists, themes)\n• Your account and profile are kept' : '• All local data on this device\n• All cloud data — backups and the synced workspace\n\nThe app will be restored to factory defaults.'}`,
+      message: `${opt?.label ?? 'Delete data'} will permanently remove:\n\n${scope === 'local' ? '• All categories, bookmarks, widgets, lists, themes, and settings stored on this device\n• You will be signed out; cloud data is kept' : scope === 'cloud' ? '• All checkpoints and uploaded files in the cloud\n• The entire synced workspace (categories, bookmarks, widgets, lists, themes)\n• Your account and profile are kept' : '• All local data on this device\n• All cloud data — backups and the synced workspace\n\nThe app will be restored to factory defaults.'}`,
       okLabel: 'I understand',
       tone: 'danger',
     });
@@ -659,14 +691,12 @@ export function SettingsPanel({
     }
     if (section === 'widgets') {
       if (activeSub === 'clock' || activeSub === 'calendar' || activeSub === 'list') {
-        return (
-          <WidgetSettingsPanel widgetType={activeSub} onFooterChange={reportFooter} />
-        );
+        return <WidgetSettingsPanel widgetType={activeSub} onFooterChange={reportFooter} />;
       }
     }
     if (themesActive) return <ThemesPanel />;
-    if (section === 'collections') {
-      if (activeSub === 'style') return <CollectionStylePanel onFooterChange={reportFooter} />;
+    if (section === 'categories') {
+      if (activeSub === 'style') return <CategoryStylePanel onFooterChange={reportFooter} />;
     }
     return null;
   })();
@@ -692,7 +722,6 @@ export function SettingsPanel({
   // 'upload' is a legacy/synced mode that renders like 'image' — surface it
   // as the Image option so the picker stays reachable. A null bgMode means
   // "follow the admin default" and hides the sub-controls entirely.
-  const bgModeView = bgMode === 'upload' ? 'image' : bgMode;
   const appearanceBackground = (
     <div className="settings-section">
       <div className="settings-title">BACKGROUND</div>
@@ -719,35 +748,30 @@ export function SettingsPanel({
           );
         })}
       </div>
-      {bgMode != null && bgModeView !== 'image' && (
+      {bgMode != null && bgModeView === 'solid' && (
         <div className="background-colors">
           <div>
-            <span>Color 1</span>
+            <span>Color</span>
             <ColorPicker
-              label="Background color 1"
+              label="Background color"
               value={c1}
               onChange={setC1}
               systemDefault
               fallbackColor={siteConfig.defaultColor1 || '#0b0d10'}
-              presets={siteConfig.accentPalette.length ? [...siteConfig.accentPalette] : undefined}
             />
           </div>
-          {bgModeView === 'gradient' && (
-            <div>
-              <span>Color 2</span>
-              <ColorPicker
-                label="Background color 2"
-                value={c2}
-                onChange={setC2}
-                systemDefault
-                fallbackColor={siteConfig.defaultColor2 || '#1c1f26'}
-                presets={
-                  siteConfig.accentPalette.length ? [...siteConfig.accentPalette] : undefined
-                }
-              />
-            </div>
-          )}
         </div>
+      )}
+      {bgModeView === 'gradient' && (
+        <UserBlendEditor
+          stops={[c1, c2, ...extraColors]}
+          onStopsChange={(stops) => {
+            setC1(stops[0] ?? '');
+            setC2(stops[1] ?? '');
+            setExtraColors(stops.slice(2));
+          }}
+          defaults={[siteConfig.defaultColor1 || '#0b0d10', siteConfig.defaultColor2 || '#1c1f26']}
+        />
       )}
       {bgMode != null && bgModeView === 'image' && (
         <BackgroundImagePicker
@@ -769,7 +793,7 @@ export function SettingsPanel({
         </small>
       )}
       <small className="settings-help">
-        Pick a solid color, a two-tone gradient, or an image background.
+        Pick a solid color, a multi-color gradient blend, or an image background.
       </small>
     </div>
   );
@@ -777,7 +801,7 @@ export function SettingsPanel({
     <div className="settings-section">
       <div className="settings-title">FONT &amp; SIZE</div>
       <div className="flex flex-col gap-3">
-        <div className="collection-setting-label w-full">
+        <div className="category-setting-label w-full">
           Font
           <FontSelector
             value={font}
@@ -790,7 +814,7 @@ export function SettingsPanel({
             }}
           />
         </div>
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Font size
           <Select
             value={uiSize ?? 'default'}
@@ -823,7 +847,7 @@ export function SettingsPanel({
 
   const profileIdentity = (
     <div className="settings-section profile-settings">
-      <label className="collection-setting-label">
+      <label className="category-setting-label">
         Display name
         <input
           className="field settings-input"
@@ -870,8 +894,8 @@ export function SettingsPanel({
         </div>
         {mode === 'anonymous' && (
           <ul className="profile-benefits">
-            <li>Cloud backup for your collections, websites, and settings</li>
-            <li>Access your saved collections from any signed-in device</li>
+            <li>Cloud backup for your categories, websites, and settings</li>
+            <li>Access your saved categories from any signed-in device</li>
             <li>Automatic syncing, with sync status and a manual sync option</li>
           </ul>
         )}
@@ -909,7 +933,7 @@ export function SettingsPanel({
     <div className="settings-section">
       <div className="settings-title">REGION</div>
       <div className="grid gap-x-3 sm:grid-cols-2">
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Language
           <Select
             className="mt-2"
@@ -919,7 +943,7 @@ export function SettingsPanel({
             options={localeOptions}
           />
         </label>
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Time zone
           <Select
             className="mt-2"
@@ -929,7 +953,7 @@ export function SettingsPanel({
             options={timezoneOptions}
           />
         </label>
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Time format
           <Select
             className="mt-2"
@@ -939,7 +963,7 @@ export function SettingsPanel({
             options={TIME_FORMAT_OPTIONS}
           />
         </label>
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Date format
           <Select
             className="mt-2"
@@ -964,7 +988,7 @@ export function SettingsPanel({
   const formBlocks =
     section === 'appearance' ? APPEARANCE_BLOCKS : section === 'profile' ? PROFILE_BLOCKS : null;
 
-  // Shared footer: editable sub-panels (widget/collection style) report their
+  // Shared footer: editable sub-panels (widget/category style) report their
   // own save action via panelFooter; the appearance/profile form falls back to
   // the built-in Save/Cancel rendered inline below.
 
@@ -1013,7 +1037,8 @@ export function SettingsPanel({
                           setSub(key, subKey);
                         }}
                       >
-                        <SubIcon size={15} /> {subLabel}
+                        <SubIcon size={15} />{' '}
+                        <span className="min-w-0 flex-1 truncate">{subLabel}</span>
                       </button>
                     ))}
                   </div>

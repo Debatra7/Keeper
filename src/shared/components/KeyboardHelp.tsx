@@ -25,7 +25,7 @@ const SHORTCUTS: {
     action: 'add-site',
     label: 'Add a website',
     section: 'Actions',
-    note: 'inside a collection',
+    note: 'inside a category',
   },
   { action: 'settings', label: 'Settings', section: 'App' },
   { action: 'help', label: 'Show this help', section: 'App' },
@@ -135,10 +135,7 @@ export function KeyboardHelp({ onClose }: { onClose: () => void }) {
         </span>
         <div className="modal-eyebrow">KEYBOARD SHORTCUTS</div>
         <h2>Quick reference</h2>
-        <p>
-          Customize shortcuts for this browser. Keeper intercepts matching keys when the browser
-          delivers them to the page; browser-reserved shortcuts may still take precedence.
-        </p>
+        <p>Customize shortcuts — saved in this browser.</p>
 
         {SECTIONS.map((section) => {
           const rows = SHORTCUTS.filter((r) => r.section === section);

@@ -7,7 +7,7 @@ import { db } from '../../infrastructure/local-store/db';
 import type { Bookmark } from '../../shared/types/domain';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,

@@ -167,6 +167,22 @@ export function InAppAnalytics({
           icon={<Users size={14} className="text-[var(--muted)]" />}
         />
         <StatCard
+          label="Weekly active"
+          value={data.activity ? formatNumber(data.activity.wau) : '—'}
+          hint={
+            data.activity
+              ? `unique actors · ${formatNumber(data.activity.dau)} today · ${formatNumber(data.activity.registeredActive)} registered`
+              : 'requires updated admin-analytics function'
+          }
+          icon={<Users size={14} className="text-[var(--muted)]" />}
+        />
+        <StatCard
+          label="Monthly active"
+          value={data.activity ? formatNumber(data.activity.mau) : '—'}
+          hint={data.activity ? 'unique actors, trailing 30 days' : undefined}
+          icon={<Users size={14} className="text-[var(--muted)]" />}
+        />
+        <StatCard
           label="Unique actors"
           value={formatNumber(totals.uniqueActors)}
           hint={`${newShare}% new in window`}
@@ -286,6 +302,72 @@ export function InAppAnalytics({
           })}
         </div>
       </ChartCard>
+
+      {(data.cohorts?.length || data.conversion || data.opsHealth?.length) && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          {data.cohorts && data.cohorts.length > 0 && (
+            <ChartCard
+              title="Retention cohorts"
+              description="Registered users grouped by first-activity week; % active N days later."
+              className="lg:col-span-2"
+            >
+              <MetricTable
+                columns={[
+                  { key: 'cohort', label: 'Cohort' },
+                  { key: 'size', label: 'Users', align: 'right' },
+                  { key: 'd1', label: 'D1', align: 'right' },
+                  { key: 'd7', label: 'D7', align: 'right' },
+                  { key: 'd30', label: 'D30', align: 'right' },
+                ]}
+                rows={data.cohorts.map((c) => ({
+                  cohort: shortDate(c.cohort),
+                  size: formatNumber(c.size),
+                  d1: c.d1 === null ? '—' : `${c.d1}%`,
+                  d7: c.d7 === null ? '—' : `${c.d7}%`,
+                  d30: c.d30 === null ? '—' : `${c.d30}%`,
+                }))}
+              />
+            </ChartCard>
+          )}
+          <div className="space-y-5">
+            {data.conversion && (
+              <ChartCard
+                title="Anonymous → account"
+                description="Pseudonymous visitors who later registered."
+              >
+                <p className="text-3xl font-bold tabular-nums">
+                  {formatNumber(data.conversion.linkedActors)}
+                </p>
+                <p className="mt-1 text-[calc(12px_*_var(--font-scale,_1))] text-[var(--muted)]">
+                  {data.conversion.rate === null
+                    ? 'No anonymous actors in this window.'
+                    : `${data.conversion.rate}% of ${formatNumber(data.conversion.anonymousActorsInWindow)} anonymous actors converted`}
+                </p>
+              </ChartCard>
+            )}
+            {data.opsHealth && data.opsHealth.length > 0 && (
+              <ChartCard title="Ops health" description="Telemetry events, last 30 days.">
+                <MetricTable
+                  columns={[
+                    { key: 'name', label: 'Event' },
+                    { key: 'count', label: 'Count', align: 'right' },
+                    { key: 'errors', label: 'Errors', align: 'right' },
+                    { key: 'avg', label: 'Avg ms', align: 'right' },
+                    { key: 'p95', label: 'P95 ms', align: 'right' },
+                  ]}
+                  rows={data.opsHealth.slice(0, 8).map((o) => ({
+                    name: o.name.replace(/_/g, ' '),
+                    count: formatNumber(o.count),
+                    errors: o.errors ? formatNumber(o.errors) : '—',
+                    avg: o.avgDurationMs === null ? '—' : formatNumber(o.avgDurationMs),
+                    p95: o.p95DurationMs === null ? '—' : formatNumber(o.p95DurationMs),
+                  }))}
+                />
+              </ChartCard>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <ChartCard

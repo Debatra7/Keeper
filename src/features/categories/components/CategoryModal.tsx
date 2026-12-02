@@ -1,10 +1,10 @@
 import { FolderPlus, ArrowUpRight } from 'lucide-react';
 import { ColorPicker } from '../../../shared/components/ColorPicker';
 
-interface CollectionModalProps {
+interface CategoryModalProps {
   isEditing: boolean;
-  collectionName: string;
-  collectionColor: string;
+  categoryName: string;
+  categoryColor: string;
   defaultAccent: string;
   accentPalette?: string[];
   onNameChange: (name: string) => void;
@@ -13,42 +13,42 @@ interface CollectionModalProps {
   onCancel: () => void;
 }
 
-export function CollectionModal({
+export function CategoryModal({
   isEditing,
-  collectionName,
-  collectionColor,
+  categoryName,
+  categoryColor,
   defaultAccent,
   accentPalette,
   onNameChange,
   onColorChange,
   onSave,
   onCancel,
-}: CollectionModalProps) {
+}: CategoryModalProps) {
   return (
     <>
       <span className="modal-icon">
         <FolderPlus size={20} />
       </span>
-      <div className="modal-eyebrow">{isEditing ? 'UPDATE COLLECTION' : 'A NEW LITTLE CORNER'}</div>
-      <h2>{isEditing ? 'Rename collection' : 'Create a collection'}</h2>
+      <div className="modal-eyebrow">{isEditing ? 'UPDATE CATEGORY' : 'A NEW LITTLE CORNER'}</div>
+      <h2>{isEditing ? 'Rename category' : 'Create a category'}</h2>
       <p>
         {isEditing
           ? 'Choose a name that feels right.'
           : 'Give your favorite places a place of their own.'}
       </p>
-      <label className="field-label">COLLECTION NAME</label>
+      <label className="field-label">CATEGORY NAME</label>
       <input
         className="field"
         autoFocus
         placeholder="e.g. Weekend reading"
-        value={collectionName}
+        value={categoryName}
         onChange={(e) => onNameChange(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && onSave()}
       />
-      <label className="field-label">COLLECTION COLOR</label>
+      <label className="field-label">CATEGORY COLOR</label>
       <ColorPicker
-        label="Collection color"
-        value={collectionColor}
+        label="Category color"
+        value={categoryColor}
         fallbackColor={defaultAccent}
         systemDefault
         presets={accentPalette}
@@ -59,7 +59,7 @@ export function CollectionModal({
           Cancel
         </button>
         <button className="primary-button" onClick={onSave}>
-          {isEditing ? 'Save changes' : 'Create collection'} <ArrowUpRight size={15} />
+          {isEditing ? 'Save changes' : 'Create category'} <ArrowUpRight size={15} />
         </button>
       </div>
     </>

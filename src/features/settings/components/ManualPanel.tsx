@@ -54,7 +54,7 @@ export function ManualPanel() {
       <Section title="WELCOME TO KEEPER">
         <p>
           Keeper is your own corner of the internet — a place to save websites you love, organize
-          them into collections, and decorate your dashboard. Everything is stored first on your
+          them into categories, and decorate your dashboard. Everything is stored first on your
           device, so it works even without internet, and it syncs to the cloud when you sign in.
         </p>
         <p>
@@ -74,20 +74,20 @@ export function ManualPanel() {
         />
       </Section>
 
-      <Section title="COLLECTIONS & SITES">
+      <Section title="CATEGORIES & SITES">
         <p>
-          A <strong className="text-[var(--text)]">collection</strong> is like a folder — a tab at
+          A <strong className="text-[var(--text)]">category</strong> is like a folder — a tab at
           the top of the screen holding related websites. A{' '}
           <strong className="text-[var(--text)]">site</strong> is one saved bookmark: a name, a
           link, and a favicon.
         </p>
         <Bullets
           items={[
-            'Create a collection with the "+" tab at the end of the tab strip, or right-click a tab for options like rename, copy, and delete.',
-            'Add a site with the "+" card inside a collection, or press Ctrl+Shift+A anywhere.',
-            'Click a site card to open it. Drag cards to reorder them, or drag one onto another collection to move it.',
-            'Right-click any site card for quick actions: open, edit, copy link, move to collection, or remove.',
-            'Drag the collection tabs themselves to reorder them. If you have many, use the arrows at the strip’s edge to page through them.',
+            'Create a category with the "+" tab at the end of the tab strip, or right-click a tab for options like rename, copy, and delete.',
+            'Add a site with the "+" card inside a category, or press Ctrl+Shift+A anywhere.',
+            'Click a site card to open it. Drag cards to reorder them, or drag one onto another category to move it.',
+            'Right-click any site card for quick actions: open, edit, copy link, move to category, or remove.',
+            'Drag the category tabs themselves to reorder them. If you have many, use the arrows at the strip’s edge to page through them.',
           ]}
         />
       </Section>
@@ -95,7 +95,7 @@ export function ManualPanel() {
       <Section title="SEARCH">
         <p>
           Press <Keys>Ctrl</Keys>+<Keys>K</Keys> (or click the search bar on the dashboard) to jump
-          to any saved site instantly. Search matches site names, links, and collection names.
+          to any saved site instantly. Search matches site names, links, and category names.
         </p>
         <p>
           If nothing saved matches, the search can take you to Google for the same words — handy for
@@ -142,8 +142,8 @@ export function ManualPanel() {
       <Section title="LISTS & STYLING">
         <Bullets
           items={[
-            'Lists (Settings → Collections → Lists) are simple ordered checklists — great for reading queues, project steps, or "watch later" piles. Items can be plain text or links to sites.',
-            'Styling (Settings → Collections) controls how collection tabs and cards look across your workspace.',
+            'Lists (Settings → Categories → Lists) are simple ordered checklists — great for reading queues, project steps, or "watch later" piles. Items can be plain text or links to sites.',
+            'Styling (Settings → Categories) controls how category tabs and cards look across your workspace.',
           ]}
         />
       </Section>
@@ -151,7 +151,7 @@ export function ManualPanel() {
       <Section title="SYNC & BACKUPS">
         <p>
           When you’re signed in, Keeper quietly syncs your workspace to the cloud so every device
-          shows the same collections, sites, widgets, lists, and themes. The sync badge in the top
+          shows the same categories, sites, widgets, lists, and themes. The sync badge in the top
           bar shows whether you’re online, syncing, or have pending changes.
         </p>
         <Bullets
@@ -167,7 +167,7 @@ export function ManualPanel() {
         <p>Settings → Data → Import / export moves your data around:</p>
         <Bullets
           items={[
-            'Export a full workspace backup or just selected collections as a Keeper file.',
+            'Export a full workspace backup or just selected categories as a Keeper file.',
             'Import Keeper files, or bring in bookmarks exported from Chrome, Firefox, Edge, or Safari as HTML — duplicates are skipped automatically.',
             'Use a backup file to move your workspace to a new computer.',
           ]}
@@ -176,7 +176,7 @@ export function ManualPanel() {
 
       <Section title="ACTIVITY">
         <p>
-          Settings → Data → Activity is a simple history of recent changes — collections added,
+          Settings → Data → Activity is a simple history of recent changes — categories added,
           sites saved, settings updated — so you can see what happened and when.
         </p>
       </Section>

@@ -12,7 +12,7 @@ import type { EntityType } from '../../shared/types/domain';
 // Anonymous -> account merge (spec §3): preview, dedupe, non-destructive apply.
 
 export interface MergePreview {
-  collections: { import: number; duplicates: number };
+  categories: { import: number; duplicates: number };
   bookmarks: { import: number; duplicates: number };
   widgets: number;
   lists: number;
@@ -22,7 +22,7 @@ export interface MergePreview {
 
 export async function hasLocalWorkspaceData(): Promise<boolean> {
   const [c, b, w, l, t] = await Promise.all([
-    db.collections.count(),
+    db.categories.count(),
     db.bookmarks.count(),
     db.widgets.count(),
     db.lists.count(),
@@ -43,24 +43,24 @@ async function serverSnapshot(): Promise<Record<string, any> | null> {
 /** Build a dedupe preview without mutating anything. */
 export async function buildMergePreview(): Promise<MergePreview> {
   const snap = await serverSnapshot();
-  const serverCollections = new Set(
-    ((snap?.collections ?? []) as { name?: string }[]).map((c) =>
+  const serverCategories = new Set(
+    ((snap?.categories ?? []) as { name?: string }[]).map((c) =>
       (c.name ?? '').trim().toLowerCase()
     )
   );
   const serverBookmarkUrls = new Set(
     ((snap?.bookmarks ?? []) as { url?: string }[]).map((b) => normalizeUrl(b.url ?? ''))
   );
-  const localCollections = await db.collections.filter((c) => !c.deletedAt).toArray();
+  const localCategories = await db.categories.filter((c) => !c.deletedAt).toArray();
   const localBookmarks = await db.bookmarks.filter((b) => !b.deletedAt).toArray();
 
-  const colDup = localCollections.filter((c) =>
-    serverCollections.has(c.name.trim().toLowerCase())
+  const colDup = localCategories.filter((c) =>
+    serverCategories.has(c.name.trim().toLowerCase())
   ).length;
   const bmDup = localBookmarks.filter((b) => serverBookmarkUrls.has(normalizeUrl(b.url))).length;
 
   return {
-    collections: { import: localCollections.length - colDup, duplicates: colDup },
+    categories: { import: localCategories.length - colDup, duplicates: colDup },
     bookmarks: { import: localBookmarks.length - bmDup, duplicates: bmDup },
     widgets: await db.widgets.filter((w) => !w.deletedAt).count(),
     lists: await db.lists.filter((l) => !l.deletedAt).count(),
@@ -70,30 +70,30 @@ export async function buildMergePreview(): Promise<MergePreview> {
 }
 
 interface IdMaps {
-  collections: Map<string, string>; // localId -> serverId (duplicates only)
+  categories: Map<string, string>; // localId -> serverId (duplicates only)
   bookmarks: Map<string, string>;
 }
 
 async function computeIdMaps(snap: Record<string, any>): Promise<IdMaps> {
   const colByName = new Map<string, string>();
-  for (const c of (snap?.collections ?? []) as { id: string; name?: string }[]) {
+  for (const c of (snap?.categories ?? []) as { id: string; name?: string }[]) {
     colByName.set((c.name ?? '').trim().toLowerCase(), c.id);
   }
   const bmByUrl = new Map<string, string>();
   for (const b of (snap?.bookmarks ?? []) as { id: string; url?: string }[]) {
     bmByUrl.set(normalizeUrl(b.url ?? ''), b.id);
   }
-  const collections = new Map<string, string>();
+  const categories = new Map<string, string>();
   const bookmarks = new Map<string, string>();
-  for (const c of await db.collections.filter((x) => !x.deletedAt).toArray()) {
+  for (const c of await db.categories.filter((x) => !x.deletedAt).toArray()) {
     const sid = colByName.get(c.name.trim().toLowerCase());
-    if (sid) collections.set(c.id, sid);
+    if (sid) categories.set(c.id, sid);
   }
   for (const b of await db.bookmarks.filter((x) => !x.deletedAt).toArray()) {
     const sid = bmByUrl.get(normalizeUrl(b.url));
     if (sid) bookmarks.set(b.id, sid);
   }
-  return { collections, bookmarks };
+  return { categories, bookmarks };
 }
 
 /**
@@ -106,24 +106,24 @@ export async function applyMerge(mode: 'merge' | 'replace'): Promise<void> {
   const maps =
     mode === 'merge'
       ? await computeIdMaps(snap ?? {})
-      : { collections: new Map(), bookmarks: new Map() };
+      : { categories: new Map(), bookmarks: new Map() };
 
   // --- remap memberships & list items through duplicate id maps ---
   const memberships = await db.memberships.toArray();
   const remappedMemberships = [];
   for (const m of memberships) {
-    const cid = maps.collections.get(m.collectionId) ?? m.collectionId;
+    const cid = maps.categories.get(m.categoryId) ?? m.categoryId;
     const bid = maps.bookmarks.get(m.bookmarkId) ?? m.bookmarkId;
-    if (cid === m.collectionId && bid === m.bookmarkId) {
+    if (cid === m.categoryId && bid === m.bookmarkId) {
       remappedMemberships.push(m);
       continue;
     }
-    const isDup = maps.collections.has(m.collectionId) || maps.bookmarks.has(m.bookmarkId);
+    const isDup = maps.categories.has(m.categoryId) || maps.bookmarks.has(m.bookmarkId);
     if (isDup) {
       // keep membership, pointing at canonical server ids
       remappedMemberships.push({
         ...m,
-        collectionId: cid,
+        categoryId: cid,
         bookmarkId: bid,
         key: membershipKey(cid, bid),
       });
@@ -141,20 +141,20 @@ export async function applyMerge(mode: 'merge' | 'replace'): Promise<void> {
   }
 
   // --- drop local duplicates (server canonical version arrives via hydrate) ---
-  for (const localId of maps.collections.keys()) await db.collections.delete(localId);
+  for (const localId of maps.categories.keys()) await db.categories.delete(localId);
   for (const localId of maps.bookmarks.keys()) await db.bookmarks.delete(localId);
 
   // --- 'replace': tombstone every server entity not represented locally ---
   if (mode === 'replace' && snap) {
-    const localColIds = new Set((await db.collections.toArray()).map((c) => c.id));
+    const localColIds = new Set((await db.categories.toArray()).map((c) => c.id));
     const localBmIds = new Set((await db.bookmarks.toArray()).map((b) => b.id));
     const localWIds = new Set((await db.widgets.toArray()).map((w) => w.id));
     const localLIds = new Set((await db.lists.toArray()).map((l) => l.id));
     const localTIds = new Set((await db.themes.toArray()).map((t) => t.id));
     const del = async (entityType: EntityType, entityId: string) =>
       queueMutation({ mutationId: uuid(), entityType, entityId, op: 'delete', data: {} });
-    for (const c of (snap.collections ?? []) as { id: string }[]) {
-      if (!localColIds.has(c.id)) await del('collection', c.id);
+    for (const c of (snap.categories ?? []) as { id: string }[]) {
+      if (!localColIds.has(c.id)) await del('category', c.id);
     }
     for (const b of (snap.bookmarks ?? []) as { id: string }[]) {
       if (!localBmIds.has(b.id)) await del('bookmark', b.id);
@@ -168,8 +168,8 @@ export async function applyMerge(mode: 'merge' | 'replace'): Promise<void> {
     for (const t of (snap.themes ?? []) as { id: string }[]) {
       if (!localTIds.has(t.id)) await del('theme', t.id);
     }
-    for (const m of (snap.memberships ?? []) as { collection_id: string; bookmark_id: string }[]) {
-      const cid = maps.collections.get(m.collection_id) ?? m.collection_id;
+    for (const m of (snap.memberships ?? []) as { category_id: string; bookmark_id: string }[]) {
+      const cid = maps.categories.get(m.category_id) ?? m.category_id;
       const bid = maps.bookmarks.get(m.bookmark_id) ?? m.bookmark_id;
       const stillThere = await db.memberships.get(membershipKey(cid, bid));
       if (!stillThere) {
@@ -178,17 +178,17 @@ export async function applyMerge(mode: 'merge' | 'replace'): Promise<void> {
           entityType: 'membership',
           entityId: m.bookmark_id,
           op: 'delete',
-          data: { collection_id: m.collection_id },
+          data: { category_id: m.category_id },
         });
       }
     }
   }
 
   // --- enqueue inserts/updates for everything local that survives ---
-  for (const c of await db.collections.filter((x) => !x.deletedAt).toArray()) {
+  for (const c of await db.categories.filter((x) => !x.deletedAt).toArray()) {
     await queueMutation({
       mutationId: uuid(),
-      entityType: 'collection',
+      entityType: 'category',
       entityId: c.id,
       op: 'insert',
       data: {
@@ -232,7 +232,7 @@ export async function applyMerge(mode: 'merge' | 'replace'): Promise<void> {
       entityType: 'membership',
       entityId: m.bookmarkId,
       op: 'upsert',
-      data: { collection_id: m.collectionId, sort_order: m.sortOrder, is_pinned: m.isPinned },
+      data: { category_id: m.categoryId, sort_order: m.sortOrder, is_pinned: m.isPinned },
     });
   }
   for (const w of await db.widgets.filter((x) => !x.deletedAt).toArray()) {
@@ -318,7 +318,7 @@ export async function discardLocalWorkspace(): Promise<void> {
     if (row) saved.set(k, row.value);
   }
   await Promise.all([
-    db.collections.clear(),
+    db.categories.clear(),
     db.bookmarks.clear(),
     db.memberships.clear(),
     db.widgets.clear(),

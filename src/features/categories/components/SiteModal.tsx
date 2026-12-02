@@ -2,7 +2,7 @@ import { Link2, ArrowUpRight } from 'lucide-react';
 
 interface SiteModalProps {
   isEditing: boolean;
-  collectionName?: string;
+  categoryName?: string;
   siteName: string;
   siteUrl: string;
   onNameChange: (name: string) => void;
@@ -13,7 +13,7 @@ interface SiteModalProps {
 
 export function SiteModal({
   isEditing,
-  collectionName,
+  categoryName,
   siteName,
   siteUrl,
   onNameChange,
@@ -27,7 +27,7 @@ export function SiteModal({
         <Link2 size={20} />
       </span>
       <div className="modal-eyebrow">
-        {isEditing ? 'TIDY UP YOUR COLLECTION' : `ADD TO ${(collectionName ?? '').toUpperCase()}`}
+        {isEditing ? 'TIDY UP YOUR CATEGORY' : `ADD TO ${(categoryName ?? '').toUpperCase()}`}
       </div>
       <h2>{isEditing ? 'Edit website' : 'Save a website'}</h2>
       <p>A shortcut to somewhere you love.</p>

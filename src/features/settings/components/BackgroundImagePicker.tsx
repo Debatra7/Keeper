@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { ImagePlus } from 'lucide-react';
 import { WallpaperPicker } from '../../../shared/components/WallpaperPicker';
+import { WallpaperTile } from '../../../shared/components/WallpaperTile';
 import { useToast } from '../../../shared/components/Toast';
 import { requestSignIn } from '../../../shared/utilities/authPrompt';
 import { useConfirm } from '../../../shared/components/ConfirmDialog';
@@ -16,51 +17,10 @@ import {
 import type { ImageRef } from '../../../shared/types/domain';
 
 // Background image source picker (appearance → background → image).
-// Everyone gets the URL wallpaper gallery (spec: anonymous = URL only);
-// signed-in users additionally get uploads to the private asset bucket,
-// each rendered as a selectable/deletable preview tile.
+// Layout: URL previews on top, uploaded previews below, upload button at the bottom.
+// Only signed-in users can upload images (spec: anonymous = URL only).
 
 type UploadTile = ImageAsset & { preview?: string };
-
-function UploadPreview({
-  asset,
-  selected,
-  onSelect,
-  onDelete,
-}: {
-  asset: UploadTile;
-  selected: boolean;
-  onSelect: () => void;
-  onDelete: () => void;
-}) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [asset.preview]);
-  return (
-    <div className={`wallpaper-tile ${selected ? 'selected' : ''}`}>
-      <button
-        type="button"
-        className="wallpaper-select"
-        aria-label="Use this uploaded image"
-        aria-pressed={selected}
-        onClick={onSelect}
-      >
-        {failed || !asset.preview ? (
-          <span className="wallpaper-image-fallback">Preview unavailable</span>
-        ) : (
-          <img src={asset.preview} alt="Uploaded wallpaper" onError={() => setFailed(true)} />
-        )}
-      </button>
-      <button
-        type="button"
-        className="wallpaper-delete"
-        aria-label="Delete uploaded wallpaper"
-        onClick={onDelete}
-      >
-        <Trash2 size={13} />
-      </button>
-    </div>
-  );
-}
 
 export function BackgroundImagePicker({
   urls,
@@ -149,6 +109,7 @@ export function BackgroundImagePicker({
 
   return (
     <div className="wallpaper-picker">
+      {/* URL wallpapers on top */}
       <WallpaperPicker
         urls={urls}
         selectedUrl={image?.type === 'url' ? image.url : ''}
@@ -156,41 +117,50 @@ export function BackgroundImagePicker({
         onSelect={(url) => onSelect({ type: 'url', url })}
         onDelete={removeUrl}
       />
-      {authenticated && uploadsAllowed !== false && (
-        <div>
-          <div className="wallpaper-add">
-            <label className="upload-button">
-              <ImagePlus size={14} aria-hidden="true" />
-              {uploading ? 'Uploading…' : 'Upload image'}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                onChange={(e) => void pickFile(e.target.files?.[0])}
-              />
-            </label>
-          </div>
-          {uploads.length > 0 && (
-            <div className="wallpaper-gallery" aria-label="Uploaded wallpapers">
-              {uploads.map((a) => (
-                <UploadPreview
-                  key={a.id}
-                  asset={a}
-                  selected={image?.type === 'upload' && image.asset_id === a.id}
-                  onSelect={() => onSelect({ type: 'upload', asset_id: a.id })}
-                  onDelete={() => void removeUpload(a)}
-                />
-              ))}
-            </div>
-          )}
-          <small className="settings-help">
-            Uploaded images are stored privately in your account and sync across devices.
-          </small>
+
+      {/* Uploaded wallpapers below */}
+      {authenticated && uploadsAllowed !== false && uploads.length > 0 && (
+        <div className="wallpaper-gallery" aria-label="Uploaded wallpapers">
+          {uploads.map((a) => (
+            <WallpaperTile
+              key={a.id}
+              previewUrl={a.preview ?? ''}
+              selected={image?.type === 'upload' && image.asset_id === a.id}
+              alt="Uploaded wallpaper"
+              ariaLabel="Use this uploaded image"
+              deleteAriaLabel="Delete uploaded wallpaper"
+              onSelect={() => onSelect({ type: 'upload', asset_id: a.id })}
+              onDelete={() => void removeUpload(a)}
+            />
+          ))}
         </div>
       )}
+
+      {/* Upload button at the bottom — only for authenticated users */}
+      {authenticated && uploadsAllowed !== false && (
+        <div className="wallpaper-add">
+          <label className="upload-button">
+            <ImagePlus size={14} aria-hidden="true" />
+            {uploading ? 'Uploading…' : 'Upload image'}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+              onChange={(e) => void pickFile(e.target.files?.[0])}
+            />
+          </label>
+        </div>
+      )}
+
+      {/* Help / sign-in prompts */}
       {authenticated && uploadsAllowed === false && (
         <small className="settings-help">
           Image uploads require an upgraded plan — URL wallpapers still work.
+        </small>
+      )}
+      {authenticated && uploadsAllowed !== false && (
+        <small className="settings-help">
+          Uploaded images are stored privately in your account and sync across devices.
         </small>
       )}
       {!authenticated && (

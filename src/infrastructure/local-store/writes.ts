@@ -1,10 +1,10 @@
 import { db, membershipKey, widgetDataKey, kvGet, kvSet } from './db';
 import { queueMutation } from '../sync-engine/engine';
-import { nowIso, uuid } from '../../shared/utilities/core';
+import { nowIso, uuid, uuidFromKey } from '../../shared/utilities/core';
 import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
 import type {
   Bookmark,
-  Collection,
+  Category,
   ImageRef,
   List,
   ListItem,
@@ -43,9 +43,23 @@ const pickString = (next: string | null | undefined, prev: string | null | undef
 const pickValue = <T>(next: T | null | undefined, prev: T | null | undefined): T | null =>
   next === undefined ? (prev ?? null) : next;
 
-// Server-side collection upserts overwrite every column, so mutations must
+// Ordered gradient stops: 2–7 hex colors, lowercased; anything else clears.
+const pickGradientStops = (
+  next: string[] | null | undefined,
+  prev: string[] | null | undefined
+): string[] | null => {
+  if (next === undefined) return prev ?? null;
+  if (!Array.isArray(next)) return null;
+  const stops = next
+    .filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
+    .map((c) => c.toLowerCase())
+    .slice(0, 7);
+  return stops.length >= 2 ? stops : null;
+};
+
+// Server-side category upserts overwrite every column, so mutations must
 // always carry the full field set (spec §24).
-function collectionPayload(row: Collection) {
+function categoryPayload(row: Category) {
   return {
     name: row.name,
     description: row.description,
@@ -62,11 +76,11 @@ function collectionPayload(row: Collection) {
   };
 }
 
-// ---- collections ----
-export async function saveCollection(input: Partial<Collection> & { name: string }, id?: string) {
-  const existing = id ? await db.collections.get(id) : undefined;
+// ---- categories ----
+export async function saveCategory(input: Partial<Category> & { name: string }, id?: string) {
+  const existing = id ? await db.categories.get(id) : undefined;
   const now = nowIso();
-  const row: Collection = {
+  const row: Category = {
     id: id ?? existing?.id ?? uuid(),
     name: input.name,
     description:
@@ -93,49 +107,49 @@ export async function saveCollection(input: Partial<Collection> & { name: string
     updatedAt: now,
     deletedAt: null,
   };
-  await db.collections.put(row);
+  await db.categories.put(row);
   if (await isAuthenticated()) {
     await queueMutation({
       mutationId: uuid(),
-      entityType: 'collection',
+      entityType: 'category',
       entityId: row.id,
       op: existing ? 'update' : 'insert',
-      data: collectionPayload(row),
+      data: categoryPayload(row),
     });
   }
   return row;
 }
 
-/** Persist a new collection order (e.g. tab drag). Normalizes sortOrder to
+/** Persist a new category order (e.g. tab drag). Normalizes sortOrder to
  *  0..n-1 across the given id sequence. */
-export async function reorderCollections(orderedIds: string[]) {
+export async function reorderCategories(orderedIds: string[]) {
   const authed = await isAuthenticated();
   for (let i = 0; i < orderedIds.length; i++) {
-    const row = await db.collections.get(orderedIds[i]);
+    const row = await db.categories.get(orderedIds[i]);
     if (!row || row.deletedAt || row.sortOrder === i) continue;
     const updated = { ...row, sortOrder: i, updatedAt: nowIso() };
-    await db.collections.put(updated);
+    await db.categories.put(updated);
     if (authed) {
       await queueMutation({
         mutationId: uuid(),
-        entityType: 'collection',
+        entityType: 'category',
         entityId: row.id,
         op: 'update',
-        data: collectionPayload(updated),
+        data: categoryPayload(updated),
       });
     }
   }
 }
 
-export async function deleteCollection(id: string) {
+export async function deleteCategory(id: string) {
   const now = nowIso();
-  const members = await db.memberships.where('collectionId').equals(id).toArray();
-  await db.collections.update(id, { deletedAt: now, updatedAt: now });
-  await db.memberships.where('collectionId').equals(id).modify({ deletedAt: now });
+  const members = await db.memberships.where('categoryId').equals(id).toArray();
+  await db.categories.update(id, { deletedAt: now, updatedAt: now });
+  await db.memberships.where('categoryId').equals(id).modify({ deletedAt: now });
   if (await isAuthenticated()) {
     await queueMutation({
       mutationId: uuid(),
-      entityType: 'collection',
+      entityType: 'category',
       entityId: id,
       op: 'delete',
       data: {},
@@ -147,7 +161,7 @@ export async function deleteCollection(id: string) {
         entityType: 'membership',
         entityId: m.bookmarkId,
         op: 'delete',
-        data: { collection_id: id },
+        data: { category_id: id },
       });
     }
   }
@@ -250,14 +264,14 @@ export async function deleteBookmark(id: string) {
   }
 }
 
-// ---- membership (bookmark <-> collection) ----
-export async function addToCollection(
+// ---- membership (bookmark <-> category) ----
+export async function addToCategory(
   bookmarkId: string,
-  collectionId: string,
+  categoryId: string,
   sortOrder?: number
 ) {
   const now = nowIso();
-  const key = membershipKey(collectionId, bookmarkId);
+  const key = membershipKey(categoryId, bookmarkId);
   const existing = await db.memberships.get(key);
   // New memberships append after the current last item unless an explicit
   // position is given; existing memberships keep their slot.
@@ -266,13 +280,13 @@ export async function addToCollection(
     if (sortOrder !== undefined) {
       order = sortOrder;
     } else {
-      const siblings = await db.memberships.where('collectionId').equals(collectionId).toArray();
+      const siblings = await db.memberships.where('categoryId').equals(categoryId).toArray();
       order = siblings.reduce((max, m) => Math.max(max, m.sortOrder), -1) + 1;
     }
   }
   await db.memberships.put({
     key,
-    collectionId,
+    categoryId,
     bookmarkId,
     sortOrder: order,
     isPinned: existing?.isPinned ?? false,
@@ -287,7 +301,7 @@ export async function addToCollection(
       entityId: bookmarkId,
       op: 'upsert',
       data: {
-        collection_id: collectionId,
+        category_id: categoryId,
         sort_order: order,
         is_pinned: existing?.isPinned ?? false,
       },
@@ -295,8 +309,8 @@ export async function addToCollection(
   }
 }
 
-export async function removeFromCollection(bookmarkId: string, collectionId: string) {
-  const key = membershipKey(collectionId, bookmarkId);
+export async function removeFromCategory(bookmarkId: string, categoryId: string) {
+  const key = membershipKey(categoryId, bookmarkId);
   const now = nowIso();
   const existing = await db.memberships.get(key);
   if (existing && !existing.deletedAt) {
@@ -308,21 +322,21 @@ export async function removeFromCollection(bookmarkId: string, collectionId: str
       entityType: 'membership',
       entityId: bookmarkId,
       op: 'delete',
-      data: { collection_id: collectionId },
+      data: { category_id: categoryId },
     });
   }
 }
 
-/** Persist a new site order within a collection (card drag). Normalizes
+/** Persist a new site order within a category (card drag). Normalizes
  *  membership sortOrder to the given bookmark id sequence. */
-export async function reorderCollectionBookmarks(
-  collectionId: string,
+export async function reorderCategoryBookmarks(
+  categoryId: string,
   orderedBookmarkIds: string[]
 ) {
   const authed = await isAuthenticated();
   for (let i = 0; i < orderedBookmarkIds.length; i++) {
     const bookmarkId = orderedBookmarkIds[i];
-    const key = membershipKey(collectionId, bookmarkId);
+    const key = membershipKey(categoryId, bookmarkId);
     const existing = await db.memberships.get(key);
     if (!existing || existing.deletedAt || existing.sortOrder === i) continue;
     const updated = { ...existing, sortOrder: i, updatedAt: nowIso() };
@@ -334,7 +348,7 @@ export async function reorderCollectionBookmarks(
         entityId: bookmarkId,
         op: 'update',
         data: {
-          collection_id: collectionId,
+          category_id: categoryId,
           sort_order: i,
           is_pinned: updated.isPinned,
         },
@@ -345,10 +359,10 @@ export async function reorderCollectionBookmarks(
 
 export async function setMembershipState(
   bookmarkId: string,
-  collectionId: string,
+  categoryId: string,
   patch: { sortOrder?: number; isPinned?: boolean }
 ) {
-  const key = membershipKey(collectionId, bookmarkId);
+  const key = membershipKey(categoryId, bookmarkId);
   const existing = await db.memberships.get(key);
   if (!existing) return;
   const updated = {
@@ -365,7 +379,7 @@ export async function setMembershipState(
       entityId: bookmarkId,
       op: 'update',
       data: {
-        collection_id: collectionId,
+        category_id: categoryId,
         sort_order: updated.sortOrder,
         is_pinned: updated.isPinned,
       },
@@ -646,6 +660,7 @@ export async function saveSettings(input: Partial<UserSettings>) {
     backgroundMode: pickValue(input.backgroundMode, existing?.backgroundMode),
     backgroundColor1: pickString(input.backgroundColor1, existing?.backgroundColor1),
     backgroundColor2: pickString(input.backgroundColor2, existing?.backgroundColor2),
+    backgroundColors: pickGradientStops(input.backgroundColors, existing?.backgroundColors),
     backgroundImage:
       input.backgroundImage === undefined
         ? img(existing?.backgroundImage)
@@ -677,6 +692,7 @@ export async function saveSettings(input: Partial<UserSettings>) {
         background_mode: row.backgroundMode,
         background_color_1: row.backgroundColor1,
         background_color_2: row.backgroundColor2,
+        background_colors: row.backgroundColors,
         background_image: row.backgroundImage,
         font_family: row.fontFamily,
         ui_size: row.uiSize,
@@ -728,4 +744,42 @@ export async function saveProfile(input: {
     });
   }
   return row;
+}
+
+// ---- user data ----
+// Misc per-user key/value blobs backed by keeper_user_data. entity_id must be
+// a uuid for the change log, so derive a stable one from the data key — the
+// server keys user_data by data_key and ignores entity_id.
+export async function saveUserData(dataKey: string, data: Record<string, unknown>) {
+  const existing = await db.userData.get(dataKey);
+  const dataVersion = (existing?.dataVersion ?? 0) + 1;
+  await db.userData.put({
+    key: dataKey,
+    dataKey,
+    dataVersion,
+    data,
+    updatedAt: nowIso(),
+  });
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'user_data',
+      entityId: uuidFromKey(dataKey),
+      op: 'upsert',
+      data: { data_key: dataKey, data_version: dataVersion, data },
+    });
+  }
+}
+
+export async function deleteUserData(dataKey: string) {
+  await db.userData.delete(dataKey);
+  if (await isAuthenticated()) {
+    await queueMutation({
+      mutationId: uuid(),
+      entityType: 'user_data',
+      entityId: uuidFromKey(dataKey),
+      op: 'delete',
+      data: { data_key: dataKey },
+    });
+  }
 }

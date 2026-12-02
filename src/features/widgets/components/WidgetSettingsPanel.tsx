@@ -188,7 +188,7 @@ function ClockFields({
   return (
     <div className="settings-section">
       <div className="settings-title">CLOCK</div>
-      <label className="collection-setting-label">
+      <label className="category-setting-label">
         Time format
         <Select
           className="mt-2"
@@ -232,7 +232,7 @@ function CalendarFields({
   return (
     <div className="settings-section">
       <div className="settings-title">CALENDAR</div>
-      <label className="collection-setting-label">
+      <label className="category-setting-label">
         Week starts on
         <Select
           className="mt-2"
@@ -284,7 +284,7 @@ function ListFields({
     <div className="settings-section">
       <div className="settings-title">LIST</div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Visible items
           <Select
             className="mt-2"
@@ -299,7 +299,7 @@ function ListFields({
             ]}
           />
         </label>
-        <label className="collection-setting-label">
+        <label className="category-setting-label">
           Item order
           <Select
             className="mt-2"
@@ -347,7 +347,7 @@ function AppearanceFields({
         systemDefault
         presets={siteConfig.accentPalette.length ? [...siteConfig.accentPalette] : undefined}
       />
-      <div className="collection-setting-label mt-3 w-full">
+      <div className="category-setting-label mt-3 w-full">
         Font
         <FontSelector
           value={appearance.fontFamily ?? ''}
@@ -360,7 +360,7 @@ function AppearanceFields({
           }}
         />
       </div>
-      <label className="collection-setting-label mt-3">
+      <label className="category-setting-label mt-3">
         Text size
         <Select
           className="mt-2"

@@ -14,7 +14,7 @@ export const WORKSPACE_OWNER_KEY = 'workspaceOwnerId';
 
 /** Suggested anonymous limits (spec §2.1) — centrally configurable. */
 export const ANONYMOUS_LIMITS = {
-  collections: 3,
+  categories: 3,
   bookmarks: 50,
   widgets: 3,
   lists: 3,

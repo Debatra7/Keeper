@@ -1,7 +1,7 @@
 import { track } from './service';
 
 // Fire-and-forget `feature_used` events, at most once per feature per tab
-// session, so high-frequency UI actions (search, opening a collection) don't
+// session, so high-frequency UI actions (search, opening a category) don't
 // flood the analytics queue. Payloads carry only a feature label — never
 // user content.
 const fired = new Set<string>();

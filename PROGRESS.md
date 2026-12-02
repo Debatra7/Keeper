@@ -120,7 +120,27 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
       (title/favicon/fonts) on app load, admin palette drives ColorPicker
       presets (settings + collection modal), admin font list drives the
       settings font select
-- [ ] Daily aggregation job (RPC scaffolding exists; scheduling not configured)
+- [x] Daily aggregation + retention: `keeper_analytics_event_types`
+      taxonomy table (add events without migrations), `keeper_analytics_actor_days`
+      (per-actor/day rollup → DAU/WAU/MAU/retention), `keeper_analytics_identity_links`
+      (anonymous→registered conversion), `keeper_ops_events` + `keeper_submit_telemetry`
+      (separate ops telemetry per §14.2), expanded `keeper_rollup_analytics`
+      (activity windows, per-event/feature/platform/version dims, entity + storage
+      totals, ops health) and `keeper_purge_analytics` (events 90d / ops 30d /
+      actor-days 400d). Migration `20261202000000` applied; `20261202010000`
+      schedules pg_cron daily rollup+purge and weekly backfill (no-ops without
+      pg_cron — `admin-analytics` `run-rollup` action is the fallback)
+- [x] Admin analytics v2: `admin-analytics` edge function redeployed — reads
+      `keeper_analytics_daily` rollups (DAU/WAU/MAU activity card), retention
+      cohorts (D1/D7/D30 by first-activity week) from actor-days, anonymous→account
+      conversion from identity links, and ops-health table (count/errors/avg/p95
+      duration) from `keeper_ops_events`; raw-event scan retained for drill-downs
+- [x] Client instrumentation: `AnalyticsEvent` union extended (12 new product
+      events), `trackTelemetry` batches ops events to `keeper_submit_telemetry`;
+      wired onboarding_completed, login_prompt_dismissed, bookmark/collection/
+      widget_created, theme_applied, settings_changed, asset_uploaded(+failed),
+      sync_completed, sync_push/pull/apply_failed telemetry in the sync engine,
+      deletion_requested/cancelled in SettingsPanel
 - [~] Admin surface for feature flags/entitlements/analytics — analytics
   dashboard done via `admin-analytics` edge function (see latest work);
   flags/entitlements writes still need a privileged edge function
@@ -912,6 +932,212 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
 - [x] Verified with `npm run lint`, `npm run typecheck`, `npm test` (200/200),
       and `npm run build`
 
+## Gradient blend multi-stop presets (latest work)
+
+- [x] Blend background mode supports 2–7 color stops: Settings → Appearance →
+      Background shows Color 1/2 pickers plus "Add color" rows (up to 7 total);
+      stops persist as `UserSettings.backgroundColors` and render as a
+      multi-stop `linear-gradient`. Two-stop gradients still flow through
+      backgroundColor1/2 so admin site defaults keep propagating.
+- [x] Saved presets (renamed from pairs): the Saved presets section under the
+      pickers has a dynamic 2–7 color draft editor, saves stop sequences as
+      `user_data` (`appearance.gradient-presets`, legacy `gradient-pairs` key
+      read as fallback), click applies, × removes; generic `saveUserData`/
+      `deleteUserData` writers + shared `uuidFromKey` added
+- [x] Sync/schema: new `background_colors` jsonb column on
+      `keeper_user_settings` (2–7 hex check + sanitizer coercion);
+      `keeper_apply_mutations` settings upsert extended (also now writes
+      time_format/date_style, which the client already sent but the RPC
+      dropped); engine sanitize + pull/snapshot mapping; themes capture/apply,
+      import/export, and settingsSchema updated
+- [x] Shared `GradientStopsEditor` (preview bar + per-stop pickers + add/remove,
+      2–7 stops) now drives both the user Blend settings and the admin
+      "Default colors & background" gradient mode; background pickers no
+      longer offer the accent palette (generic presets instead)
+- [x] Admin multi-stop defaults: `SiteConfig.defaultColors` plumbed through
+      `keeper_site_config.default_colors` (new migration + edge-function
+      sanitize with pre-migration retry tolerance); users inherit admin stops
+      only while they haven't pinned their own background colors
+
+## Admin dashboard section split (latest work)
+
+- [x] Split the shared "Default app looks" panel into two full-width sections:
+      "Default colors & background" (accent + background mode/colors/image)
+      and "Default typography" (default font + size)
+
+## Admin-managed starter workspace (latest work)
+
+- [x] New "Starter workspace" editor in Admin → Website settings: admins can
+      add/remove/reorder starter categories (name, description, color) and the
+      websites inside each (name, URL, description), fully replacing the old
+      fixed sample content; caps at 20 categories / 50 sites per category /
+      200 sites total, sanitized on read and again server-side
+- [x] `SiteConfig.starterWorkspace` plumbed through `keeper_site_config`
+      (`starter_workspace` jsonb column, migration
+      `20261202020000_keeper_starter_workspace.sql` — **needs `supabase db
+push`**) and the `admin-site-config` edge function, which sanitizes and
+      retries without the new column if the function deploys first
+- [x] Anonymous visitors get the starter categories seeded into their empty
+      local workspace once the public site config loads
+      (`features/workspace/services/starterWorkspace.ts`): direct Dexie writes
+      (never the sync outbox), capped by anonymous limits, deduped by URL,
+      tracked via a `starterWorkspaceSeed` kv record
+- [x] Registered accounts are seeded server-side by an `auth.users` insert
+      trigger copying the same config into collections/bookmarks/memberships;
+      anonymous starter rows are removed before sign-in merge evaluation so
+      they never trigger a false merge prompt or leak into the mutation queue
+- [x] Verified: `tsc`, oxlint, 214 vitest tests (5 new starter-workspace
+      tests). NOTE: `vite build` currently fails on unrelated in-progress
+      SettingsPanel/GradientPresets edits in the working tree
+
+## Admin panel modernization + background palette (latest work)
+
+- [x] Admin website settings now reuse the user-side customization
+      components: `FontSelector`/`FontSizeSelector` (with admin quick-add row),
+      shared `ColorPicker` via `AdminColorField`, `settings-choice` mode
+      buttons, `WallpaperPicker`, and the shared `BlendBackgroundEditor`
+      (multi-stop gradient + saved blends)
+- [x] Blend editor shared with users: `shared/components/BlendBackgroundEditor.tsx`
+      renders admin site presets (`SiteConfig.gradientPresets`) as read-only
+      "Site" tiles in user settings; user presets stay private in Dexie
+- [x] Background modes split into `features/admin/components/background/`
+      (`SolidBackgroundEditor`, `BlendBackgroundEditor` wrapper,
+      `ImageBackgroundEditor`); accent palette drag/add/remove extracted into
+      reusable `ColorPaletteEditor`
+- [x] New `SiteConfig.backgroundPalette` → `keeper_site_config
+.background_palette` jsonb column (migration
+      `20261203030000_site_config_background_palette.sql` — **needs
+      `supabase db push`**) with edge-function sanitize + retry; the solid
+      background editor manages its own palette (drag/add/remove + reset) and
+      no longer offers accent colors as swatches
+- [x] Admin status toasts use the shared `ToastProvider`/`useToast`
+      (bottom-left); favicon upload detection locks the URL field and shows a
+      single large preview with a trash remove button
+- [x] Verified: `tsc`, oxlint, 214 vitest tests, `vite build`
+
+## Collections → Categories rename (latest work)
+
+- [x] Product terminology changed: "collection(s)" is now "category/categories"
+      across the entire codebase — UI copy, CSS classes, component/file names,
+      TS types (`Collection`→`Category`), Dexie tables, sync entity types,
+      import/export manifests, docs (`docs/`, `README.md`, `AGENTS.md`)
+- [x] `src/features/collections/` → `src/features/categories/` with all
+      components renamed (`CategoryForm`, `CategoryGrid`, `CategoryModal`,
+      `CategoryStylePanel`, `CategoryTab`, `CategoriesSidebar`)
+- [x] New migration `20261205000000_rename_collections_to_categories.sql`
+      (applied to production): renames `keeper_collections`→
+      `keeper_categories`, `keeper_collection_bookmarks`→
+      `keeper_category_bookmarks`, `collection_id`→`category_id`, indexes/
+      constraints, entitlement key `collections`→`categories`, analytics event
+      `collection_created`→`category_created`, change-log entity_type + data
+      payloads, and recreates `keeper_apply_mutations`,
+      `keeper_workspace_snapshot`, `keeper_rollup_analytics`,
+      `keeper_seed_starter_workspace` (with a `collection_id`→`category_id`
+      mdata shim for stale queued mutations) — **applied to production**
+- [x] Dexie v3 upgrade migrates local `collections` rows → `categories`,
+      rewrites `memberships.collectionId`→`categoryId` and stale
+      `entityType: 'collection'` queue rows
+- [x] Backward-compat reads: import manifests still accept legacy
+      `collections`/`collection_id` keys; checkpoint snapshots normalize
+      `collections`→`categories` on restore
+- [x] Verified: `tsc`, oxlint, vitest, `vite build`
+
+## Starter workspace rollout fix (latest work)
+
+- [x] Root cause of new visitors receiving no starter workspace: production
+      `admin-site-config` was still v9, which predates `starter_workspace`
+      persistence, so admin saves never reached `keeper_site_config`
+- [x] Deployed current `admin-site-config` as v10; verified the deployed source
+      sanitizes and writes `starter_workspace` (remote config still needs one
+      admin re-save to populate starter content)
+- [x] Public site-config fetches now always use the remote `starterWorkspace`
+      instead of preserving a previously cached empty copy, so browsers that
+      loaded before starter content was configured can seed once it exists
+
+## Visual refinement pass (latest work)
+
+- [x] Design-token consolidation in `src/styles/tailwind.css`: new
+      `--line-strong` (control borders), `--glass-hover`, `--glass-card` on
+      `:root`; ~45 hardcoded `rgba(255,255,255,…)` border/background values
+      mapped onto `--line`/`--line-strong`/`--surface`/`--glass-hover`/
+      `--glass-card` (two-tier hairline vs control-border system)
+- [x] Fixed `.field` height leak: the component-layer rule now sets
+      `height: auto` + `min-height: 40px`, releasing the utility layer's
+      fixed `height: 43px` so `.field` and `.input-field` render identically;
+      `.auth-submit` aligned to 40px
+- [x] Typography: eyebrow/label mono type bumped 8px→9px for legibility;
+      `.btn` 12.5px→13px to match `.input-field`; `var(--font-scale)` fallbacks
+      added everywhere it lacked one
+- [x] Color consistency: `.sync-nav-trigger` status colors unified with the
+      `sync-status-badge`/`data-sync-state` palette (was a divergent set);
+      `.search-icon` uses `--muted`; segmented controls (`.settings-choice`,
+      `.font-size-control`) share track + selected treatments
+- [x] Radius/ proportion: `.modal` 12→14px (matches confirm/auth cards),
+      `.modal.settings-modal` 16px, `.primary-button`/`.upload-button`/
+      `.font-picker-trigger` aligned to the 7–9px control scale; input
+      backdrop-filter unified with `.btn`
+- [x] States: focus-visible ring coverage extended to topbar tabs, search
+      results, widget picker, toasts, modals, auth, color/font pickers
+      (accent-filled buttons get a `--text` ring); `.switch-toggle` gained a
+      `:focus-within` ring (its input is visually hidden); disabled opacity
+      standardized on actions that lacked it; `.modal-close` got radius +
+      hover background
+- [x] Motion: `.gradient-pair*`, `.sync-issue-copy`, `.wallpaper-select`,
+      `.auth-switch`, `.admin-remove-button` added to the shared `--t-micro`
+      transition list; `.drag-preview` easing unified to `--ease-out-expo`;
+      `.btn`/`.panel` shadows calibrated slightly subtler
+- [x] Verified: `tsc`, `vite build`, prettier
+
+## Starter workspace editor UX (latest work)
+
+- [x] Starter-workspace categories are now collapsed by default and expand to
+      reveal their websites; expansion state follows categories through
+      reorder/delete operations
+- [x] Category and website ordering now uses dnd-kit drag handles with
+      keyboard-sensor support; the old move-up/move-down buttons were removed
+
+## Browser-driven responsive audit (latest work)
+
+- [x] Dashboard widgets: added a ResizeObserver reflow in `DashboardWidgets` —
+      px-positioned widgets (incl. the permanent search widget) are re-clamped
+      into the container on viewport/container resize and the result is
+      persisted (debounced); previously the search widget was pushed off-screen
+      at ≤1024px
+- [x] Category strip: `.categories-nav` switched from a fixed 7-column grid to
+      flex with `max-width:160px` tabs so partial pages fill the strip instead
+      of leaving empty cells; hidden page arrows no longer reserve space at
+      ≤760px; strip is anchored left/right at ≤430px (was centered with a
+      150px reservation that starved it); tab names drop to 11px at ≤430px
+- [x] Compact pagination: `CATEGORIES_PER_PAGE` is 4 at ≤430px (was fixed 7)
+      via matchMedia so tabs stay usable on phones
+- [x] `.modal-actions` wraps so long button rows (e.g. onboarding "User
+      guide" + "Start with default workspace") no longer overflow narrow
+      modals
+- [x] `.kb-desc` got `min-width:0` — keyboard-help "Customize" buttons no
+      longer clip past the modal edge at 320px
+- [x] `.dashboard-shortcuts-link` hides Ctrl+/ key hints at ≤760px (matches
+      the existing `.search-wrap kbd` rule)
+- [x] Verified in-browser at 320/360/375/390/430/768/1024/1280/1440/1920:
+      no horizontal overflow, modals/menus/toasts/search/settings all fit;
+      `tsc`, `oxlint`, `vitest` (216), `vite build` all pass
+
+## GSAP motion audit & refinement (latest work)
+
+- [x] `useGsap`/`Toast` GSAP tweens now respect `prefers-reduced-motion`
+      (new `prefersReducedMotion()` guard in `src/shared/hooks/useGsap.ts`,
+      applied to `useGsapEnter`, `useGsapOverlay`, and both toast tweens) —
+      GSAP runs outside CSS so the base-layer media query never reached it
+- [x] Calmed the playful CSS hover layer in `tailwind.css`: removed card
+      tilt/rotation flourishes (favicon `rotate(-4deg)`, settings-fab
+      `rotate(24deg)`), reduced overshoot scales (1.2→1.12, 1.18→1.1, etc.)
+      and `--ease-spring` removed in favor of `--ease-out-expo`
+- [x] Fixed reduced-motion block: added `animation-iteration-count: 1` so
+      infinite animations (e.g. `spin`) freeze instead of strobing at 0.01ms
+- [x] Verified in-browser: overlay fade+panel pop samples mid-tween, card
+      grid staggered entrance, reduced-motion emulation produces instant
+      final-state rendering, 6× rapid modal open/close leaves no stuck
+      states; `tsc`, `oxlint`, `vitest` (216), `vite build` all pass
+
 ## Known gaps / next priorities
 
 1. Live auth/sync smoke test against the linked Supabase project (schema is
@@ -920,7 +1146,7 @@ Status legend: `[x]` done · `[~]` partial/scaffolded · `[ ]` not started
 3. Entitlement-gated asset upload UI polish.
 4. Analytics aggregation scheduling + admin surface for flags/entitlements/
    analytics (site-config admin dashboard done — see Phase 6).
-5. Accessibility/responsive audit (Escape/ARIA/focus-trap pass done;
-   screen-reader sweep and responsive breakpoint review remain).
+5. Accessibility audit (Escape/ARIA/focus-trap pass done; screen-reader sweep
+   remains; responsive breakpoint review done — see browser-driven audit).
 6. V1→V2 migration tooling when spec §26 is activated.
 7. ~~Site-card drag-to-reorder~~ — done (see Global context menus section).

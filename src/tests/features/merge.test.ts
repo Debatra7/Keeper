@@ -18,7 +18,7 @@ import {
 import { AUTOMATED_SYNC_KEY, DEVICE_ID_KEY, SYNC_ENABLED_KEY } from '../../shared/constants/config';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -36,9 +36,9 @@ const TABLES = [
 // Stateful fake server: mutations actually mutate the snapshot so that the
 // post-merge hydrate sees a consistent world.
 const serverDb: Record<string, Record<string, unknown>[]> = {
-  collections: [{ id: 'srv-col', name: 'Work' }],
+  categories: [{ id: 'srv-col', name: 'Work' }],
   bookmarks: [{ id: 'srv-bm', name: 'Server', url: 'https://server.com' }],
-  memberships: [{ collection_id: 'srv-col', bookmark_id: 'srv-bm' }],
+  memberships: [{ category_id: 'srv-col', bookmark_id: 'srv-bm' }],
   widgets: [],
   lists: [],
   list_items: [],
@@ -46,7 +46,7 @@ const serverDb: Record<string, Record<string, unknown>[]> = {
 };
 
 const ENTITY_TO_SNAPSHOT: Record<string, string> = {
-  collection: 'collections',
+  category: 'categories',
   bookmark: 'bookmarks',
   membership: 'memberships',
   widget: 'widgets',
@@ -76,12 +76,12 @@ function mockServer() {
           const rows = serverDb[table];
           const idx = rows.findIndex((r) =>
             m.entity_type === 'membership'
-              ? r.collection_id === m.data.collection_id && r.bookmark_id === m.entity_id
+              ? r.category_id === m.data.category_id && r.bookmark_id === m.entity_id
               : r.id === m.entity_id
           );
           const row =
             m.entity_type === 'membership'
-              ? { collection_id: m.data.collection_id, bookmark_id: m.entity_id, ...m.data }
+              ? { category_id: m.data.category_id, bookmark_id: m.entity_id, ...m.data }
               : { id: m.entity_id, ...m.data };
           if (idx >= 0) rows[idx] = { ...rows[idx], ...row };
           else rows.push(row);
@@ -89,7 +89,7 @@ function mockServer() {
           const rows = serverDb[table];
           const idx = rows.findIndex((r) =>
             m.entity_type === 'membership'
-              ? r.collection_id === m.data.collection_id && r.bookmark_id === m.entity_id
+              ? r.category_id === m.data.category_id && r.bookmark_id === m.entity_id
               : r.id === m.entity_id
           );
           if (idx >= 0) rows.splice(idx, 1);
@@ -119,8 +119,8 @@ async function putBookmark(id: string, name: string, url: string) {
   });
 }
 
-async function putCollection(id: string, name: string) {
-  await db.collections.put({
+async function putCategory(id: string, name: string) {
+  await db.categories.put({
     id,
     name,
     sortOrder: 0,
@@ -134,9 +134,9 @@ async function putCollection(id: string, name: string) {
 beforeEach(async () => {
   await Promise.all(TABLES.map((t) => t.clear()));
   for (const k of Object.keys(serverDb)) serverDb[k] = [];
-  serverDb.collections.push({ id: 'srv-col', name: 'Work' });
+  serverDb.categories.push({ id: 'srv-col', name: 'Work' });
   serverDb.bookmarks.push({ id: 'srv-bm', name: 'Server', url: 'https://server.com' });
-  serverDb.memberships.push({ collection_id: 'srv-col', bookmark_id: 'srv-bm' });
+  serverDb.memberships.push({ category_id: 'srv-col', bookmark_id: 'srv-bm' });
   mocks.rpc.mockReset();
   mockServer();
   await kvSet(SYNC_ENABLED_KEY, false);
@@ -156,11 +156,11 @@ describe('buildMergePreview', () => {
   it('counts duplicates by normalized url and case-insensitive name', async () => {
     await putBookmark('lb1', 'Dup', 'HTTPS://SERVER.com'); // dup of server bookmark
     await putBookmark('lb2', 'Unique', 'https://unique.com');
-    await putCollection('lc1', 'work'); // dup of 'Work'
-    await putCollection('lc2', 'Personal');
+    await putCategory('lc1', 'work'); // dup of 'Work'
+    await putCategory('lc2', 'Personal');
     const p = await buildMergePreview();
     expect(p.bookmarks).toEqual({ import: 1, duplicates: 1 });
-    expect(p.collections).toEqual({ import: 1, duplicates: 1 });
+    expect(p.categories).toEqual({ import: 1, duplicates: 1 });
     expect(p.mode).toBe('merge');
   });
 });
@@ -169,10 +169,10 @@ describe('applyMerge (merge mode)', () => {
   it('dedupes local rows against server and keeps unique local data', async () => {
     await putBookmark('lb-dup', 'Dup', 'https://server.com');
     await putBookmark('lb-new', 'New', 'https://new.com');
-    await putCollection('lc', 'Local Col');
+    await putCategory('lc', 'Local Col');
     await db.memberships.put({
       key: 'lc:lb-dup',
-      collectionId: 'lc',
+      categoryId: 'lc',
       bookmarkId: 'lb-dup',
       sortOrder: 0,
       isPinned: false,

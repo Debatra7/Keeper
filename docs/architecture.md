@@ -9,7 +9,7 @@
   V2 panels on the v1 aesthetic).
 - **Dexie 4 (IndexedDB)** — local-first store (`keeper-v2` database).
 - **Supabase** — Postgres + Auth + Storage (`keeper-assets` bucket) + RPCs.
-- **dnd-kit** — drag-and-drop for the widget board and collection/site
+- **dnd-kit** — drag-and-drop for the widget board and category/site
   reordering. **zod** — validation schemas. **lucide-react** — icons.
 - **Vitest + Testing Library** — unit/component/feature/infrastructure
   tests in `src/tests/` (jsdom + fake-indexeddb environment).
@@ -19,7 +19,7 @@
 Keeper has two operating modes:
 
 - **Anonymous** — local-only. IndexedDB is the canonical store. Centralized
-  limits apply (3 collections, 50 bookmarks, 3 widgets, …) and a proactive
+  limits apply (3 categories, 50 bookmarks, 3 widgets, …) and a proactive
   login prompt appears before quota pressure.
 - **Authenticated** — Supabase is canonical. IndexedDB holds a workspace
   snapshot plus a **pending mutation queue**; every local write goes through
@@ -33,7 +33,7 @@ preserved across sign-out and never overwritten by hydration.
 
 ```
 src/
-  app/App.tsx                 App shell: topbar, collection tabs, dashboard,
+  app/App.tsx                 App shell: topbar, category tabs, dashboard,
                               overlays, providers
   features/<feature>/         One folder per feature (see docs/features.md)
   shared/
@@ -61,11 +61,11 @@ supabase/
 
 A single-screen SPA (no router). Renders:
 
-- **Topbar** — collection tabs with pagination (7 per page, dnd-kit reorder),
+- **Topbar** — category tabs with pagination (7 per page, dnd-kit reorder),
   sync badge, settings, sign-in.
 - **Dashboard home** — global search + widget board + FABs.
-- **Collection grid** — sortable site cards with context menus.
-- **Settings panel** — multi-section nav (Profile, Appearance, Collections,
+- **Category grid** — sortable site cards with context menus.
+- **Settings panel** — multi-section nav (Profile, Appearance, Categories,
   Data); Data expands into sync diagnostics, checkpoints, transfer
   (import/export), and activity tools.
 - **Overlays** — modals, context menus, keyboard help, onboarding; Escape
@@ -77,7 +77,7 @@ menus.
 
 ## UI conventions
 
-- Ported v1 design system: `.auth-*`, `.collection-tab`, `.site-card`,
+- Ported v1 design system: `.auth-*`, `.category-tab`, `.site-card`,
   `toast-*`, context-menu classes in `tailwind.css`.
 - Shared primitives in `src/shared/components/` — reuse them instead of
   native dialogs (`useConfirm`/`useAlert`, `SlideToConfirm` for destructive

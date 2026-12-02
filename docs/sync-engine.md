@@ -41,7 +41,7 @@ Diagnostics UI: `src/features/sync/components/SyncDiagnostics.tsx`.
   schema v2) for manual resolution.
 - Deletes are **tombstones** — never hard deletes — so pending mutations and
   offline clients stay consistent. Cascade deletes enqueue child tombstones:
-  collection→memberships, list→items, widget→widget_data,
+  category→memberships, list→items, widget→widget_data,
   bookmark→list items.
 
 ## Safety guarantees

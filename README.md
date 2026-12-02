@@ -5,7 +5,7 @@
 [![Vercel Deployment](https://img.shields.io/badge/Deployed%20with-Vercel-black?logo=vercel)](https://vercel.com)
 [![Supabase](https://img.shields.io/badge/Backend-Supabase-3ECF8E?logo=supabase)](https://supabase.com)
 
-A local-first browser dashboard for collections of website shortcuts with offline-first synchronization, conflict resolution, and cloud backups.
+A local-first browser dashboard for categories of website shortcuts with offline-first synchronization, conflict resolution, and cloud backups.
 
 > **Documentation:** see [`docs/`](./docs/README.md) for architecture, sync engine, database, and feature guides. `AGENTS.md` holds agent rules; `PROGRESS.md` tracks spec progress.
 
@@ -22,7 +22,7 @@ src/
   main.tsx                      React entry point
   app/App.tsx                   App shell: topbar, dashboard, overlays, providers
   features/                     One folder per feature (auth, workspace,
-                                collections, bookmarks, widgets, lists, themes,
+                                categories, bookmarks, widgets, lists, themes,
                                 assets, import-export, sync, checkpoints,
                                 analytics, notifications, settings,
                                 entitlements, admin, merge, activity)
@@ -119,6 +119,6 @@ To enable deployments and cloud syncing, configure these repository secrets in *
 
 ## Data Storage & Offline Sync
 
-Stable entities stay normalized in Supabase tables: `collections`, `sites`, `profiles`, `keeper_preferences`, `widgets`, and `checkpoints`. Flexible feature settings use `keeper_feature_data`, a per-user JSONB store keyed by feature name.
+Stable entities stay normalized in Supabase tables: `categories`, `sites`, `profiles`, `keeper_preferences`, `widgets`, and `checkpoints`. Flexible feature settings use `keeper_feature_data`, a per-user JSONB store keyed by feature name.
 
 Local storage and IndexedDB serve as the offline-first cache; authenticated changes are persisted to Supabase via Change Data Capture (CDC), optimistic concurrency, and 3-way conflict resolution.

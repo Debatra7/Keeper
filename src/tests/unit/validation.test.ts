@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   bookmarkSchema,
-  collectionSchema,
+  categorySchema,
   widgetSchema,
   listSchema,
   listItemSchema,
@@ -26,15 +26,15 @@ describe('imageRefSchema / toImageRef', () => {
   });
 });
 
-describe('collectionSchema', () => {
+describe('categorySchema', () => {
   it('applies defaults and validates color', () => {
-    const c = parseOrThrow(collectionSchema, { name: 'C' });
+    const c = parseOrThrow(categorySchema, { name: 'C' });
     expect(c.isPinned).toBe(false);
     expect(c.sortOrder).toBe(0);
-    expect(() => parseOrThrow(collectionSchema, { name: 'C', color: 'red' })).toThrow();
-    expect(parseOrThrow(collectionSchema, { name: 'C', color: '#A1B2C3' }).color).toBe('#A1B2C3');
-    expect(() => parseOrThrow(collectionSchema, { name: '' })).toThrow();
-    expect(() => parseOrThrow(collectionSchema, { name: 'x'.repeat(201) })).toThrow();
+    expect(() => parseOrThrow(categorySchema, { name: 'C', color: 'red' })).toThrow();
+    expect(parseOrThrow(categorySchema, { name: 'C', color: '#A1B2C3' }).color).toBe('#A1B2C3');
+    expect(() => parseOrThrow(categorySchema, { name: '' })).toThrow();
+    expect(() => parseOrThrow(categorySchema, { name: 'x'.repeat(201) })).toThrow();
   });
 });
 

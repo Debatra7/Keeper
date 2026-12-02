@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Check, Info, TriangleAlert, X, XCircle } from 'lucide-react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../hooks/useGsap';
 
 // Toast stack (spec: surface quota/sync/import errors — never silent).
 // Tones map to the design-system colors: success=green, warning=yellow,
@@ -50,7 +51,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => {
     const el = document.querySelector<HTMLElement>(`[data-toast-id="${id}"]`);
     const remove = () => setItems((s) => s.filter((t) => t.id !== id));
-    if (el) {
+    if (el && !prefersReducedMotion()) {
       gsap.to(el, {
         autoAlpha: 0,
         x: 24,
@@ -86,7 +87,7 @@ function ToastItem({ toast: t, onDismiss }: { toast: Toast; onDismiss: (id: numb
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || prefersReducedMotion()) return;
     const tween = gsap.fromTo(
       el,
       { autoAlpha: 0, x: 24, y: 8 },

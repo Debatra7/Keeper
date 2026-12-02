@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { db, kvGet, kvSet } from '../../infrastructure/local-store/db';
 import {
-  saveCollection,
-  reorderCollections,
-  deleteCollection,
+  saveCategory,
+  reorderCategories,
+  deleteCategory,
   saveBookmark,
   deleteBookmark,
-  addToCollection,
-  removeFromCollection,
-  reorderCollectionBookmarks,
+  addToCategory,
+  removeFromCategory,
+  reorderCategoryBookmarks,
   setMembershipState,
   saveWidget,
   deleteWidget,
@@ -27,7 +27,7 @@ import { membershipKey } from '../../infrastructure/local-store/db';
 import { ANON_DATA_MARKER, WORKSPACE_OWNER_KEY } from '../../shared/constants/config';
 
 const TABLES = [
-  db.collections,
+  db.categories,
   db.bookmarks,
   db.memberships,
   db.widgets,
@@ -48,21 +48,21 @@ async function clearAll() {
 
 beforeEach(clearAll);
 
-// ---------- collections ----------
+// ---------- categories ----------
 
-describe('saveCollection', () => {
-  it('creates a collection with defaults', async () => {
-    const c = await saveCollection({ name: 'Work' });
+describe('saveCategory', () => {
+  it('creates a category with defaults', async () => {
+    const c = await saveCategory({ name: 'Work' });
     expect(c.id).toBeTruthy();
     expect(c.isPinned).toBe(false);
     expect(c.sortOrder).toBe(0);
     expect(c.deletedAt).toBeNull();
-    expect(await db.collections.get(c.id)).toBeTruthy();
+    expect(await db.categories.get(c.id)).toBeTruthy();
   });
 
   it('updates preserve unspecified fields', async () => {
-    const c = await saveCollection({ name: 'Work', color: '#112233', isPinned: true });
-    const updated = await saveCollection({ name: 'Work 2' }, c.id);
+    const c = await saveCategory({ name: 'Work', color: '#112233', isPinned: true });
+    const updated = await saveCategory({ name: 'Work 2' }, c.id);
     expect(updated.name).toBe('Work 2');
     expect(updated.color).toBe('#112233');
     expect(updated.isPinned).toBe(true);
@@ -70,25 +70,25 @@ describe('saveCollection', () => {
   });
 });
 
-describe('reorderCollections', () => {
+describe('reorderCategories', () => {
   it('normalizes sortOrder to the given sequence', async () => {
-    const a = await saveCollection({ name: 'A', sortOrder: 5 });
-    const b = await saveCollection({ name: 'B', sortOrder: 2 });
-    const c = await saveCollection({ name: 'C', sortOrder: 9 });
-    await reorderCollections([c.id, a.id, b.id]);
-    expect((await db.collections.get(c.id))?.sortOrder).toBe(0);
-    expect((await db.collections.get(a.id))?.sortOrder).toBe(1);
-    expect((await db.collections.get(b.id))?.sortOrder).toBe(2);
+    const a = await saveCategory({ name: 'A', sortOrder: 5 });
+    const b = await saveCategory({ name: 'B', sortOrder: 2 });
+    const c = await saveCategory({ name: 'C', sortOrder: 9 });
+    await reorderCategories([c.id, a.id, b.id]);
+    expect((await db.categories.get(c.id))?.sortOrder).toBe(0);
+    expect((await db.categories.get(a.id))?.sortOrder).toBe(1);
+    expect((await db.categories.get(b.id))?.sortOrder).toBe(2);
   });
 });
 
-describe('deleteCollection', () => {
-  it('tombstones the collection and its memberships', async () => {
-    const col = await saveCollection({ name: 'C' });
+describe('deleteCategory', () => {
+  it('tombstones the category and its memberships', async () => {
+    const col = await saveCategory({ name: 'C' });
     const bm = await saveBookmark({ name: 'B', url: 'https://b.com' });
-    await addToCollection(bm.id, col.id);
-    await deleteCollection(col.id);
-    const c = await db.collections.get(col.id);
+    await addToCategory(bm.id, col.id);
+    await deleteCategory(col.id);
+    const c = await db.categories.get(col.id);
     expect(c?.deletedAt).toBeTruthy();
     const m = await db.memberships.get(membershipKey(col.id, bm.id));
     expect(m?.deletedAt).toBeTruthy();
@@ -113,10 +113,10 @@ describe('saveBookmark / deleteBookmark', () => {
   });
 
   it('deleteBookmark tombstones memberships and list items correctly', async () => {
-    const col = await saveCollection({ name: 'C' });
+    const col = await saveCategory({ name: 'C' });
     const list = await saveList({ name: 'L' });
     const b = await saveBookmark({ name: 'B', url: 'https://b.com' });
-    await addToCollection(b.id, col.id);
+    await addToCategory(b.id, col.id);
     const urlItem = await saveListItem({
       listId: list.id,
       title: 'site',
@@ -141,53 +141,53 @@ describe('saveBookmark / deleteBookmark', () => {
 // ---------- membership ----------
 
 describe('membership helpers', () => {
-  it('addToCollection appends sortOrder and is idempotent', async () => {
-    const col = await saveCollection({ name: 'C' });
+  it('addToCategory appends sortOrder and is idempotent', async () => {
+    const col = await saveCategory({ name: 'C' });
     const b1 = await saveBookmark({ name: '1', url: 'https://1.com' });
     const b2 = await saveBookmark({ name: '2', url: 'https://2.com' });
-    await addToCollection(b1.id, col.id);
-    await addToCollection(b2.id, col.id);
-    await addToCollection(b1.id, col.id); // re-add keeps slot
+    await addToCategory(b1.id, col.id);
+    await addToCategory(b2.id, col.id);
+    await addToCategory(b1.id, col.id); // re-add keeps slot
     const m1 = await db.memberships.get(membershipKey(col.id, b1.id));
     const m2 = await db.memberships.get(membershipKey(col.id, b2.id));
     expect(m1?.sortOrder).toBe(0);
     expect(m2?.sortOrder).toBe(1);
   });
 
-  it('addToCollection honors explicit sortOrder', async () => {
-    const col = await saveCollection({ name: 'C' });
+  it('addToCategory honors explicit sortOrder', async () => {
+    const col = await saveCategory({ name: 'C' });
     const b = await saveBookmark({ name: 'B', url: 'https://b.com' });
-    await addToCollection(b.id, col.id, 7);
+    await addToCategory(b.id, col.id, 7);
     expect((await db.memberships.get(membershipKey(col.id, b.id)))?.sortOrder).toBe(7);
   });
 
-  it('removeFromCollection tombstones only live memberships', async () => {
-    const col = await saveCollection({ name: 'C' });
+  it('removeFromCategory tombstones only live memberships', async () => {
+    const col = await saveCategory({ name: 'C' });
     const b = await saveBookmark({ name: 'B', url: 'https://b.com' });
-    await addToCollection(b.id, col.id);
-    await removeFromCollection(b.id, col.id);
+    await addToCategory(b.id, col.id);
+    await removeFromCategory(b.id, col.id);
     expect((await db.memberships.get(membershipKey(col.id, b.id)))?.deletedAt).toBeTruthy();
     const first = (await db.memberships.get(membershipKey(col.id, b.id)))?.deletedAt;
-    await removeFromCollection(b.id, col.id);
+    await removeFromCategory(b.id, col.id);
     // second call is a no-op on deletedAt
     expect((await db.memberships.get(membershipKey(col.id, b.id)))?.deletedAt).toBe(first);
   });
 
-  it('reorderCollectionBookmarks rewrites sortOrder for live members', async () => {
-    const col = await saveCollection({ name: 'C' });
+  it('reorderCategoryBookmarks rewrites sortOrder for live members', async () => {
+    const col = await saveCategory({ name: 'C' });
     const b1 = await saveBookmark({ name: '1', url: 'https://1.com' });
     const b2 = await saveBookmark({ name: '2', url: 'https://2.com' });
-    await addToCollection(b1.id, col.id);
-    await addToCollection(b2.id, col.id);
-    await reorderCollectionBookmarks(col.id, [b2.id, b1.id]);
+    await addToCategory(b1.id, col.id);
+    await addToCategory(b2.id, col.id);
+    await reorderCategoryBookmarks(col.id, [b2.id, b1.id]);
     expect((await db.memberships.get(membershipKey(col.id, b2.id)))?.sortOrder).toBe(0);
     expect((await db.memberships.get(membershipKey(col.id, b1.id)))?.sortOrder).toBe(1);
   });
 
   it('setMembershipState patches sortOrder/isPinned', async () => {
-    const col = await saveCollection({ name: 'C' });
+    const col = await saveCategory({ name: 'C' });
     const b = await saveBookmark({ name: 'B', url: 'https://b.com' });
-    await addToCollection(b.id, col.id);
+    await addToCategory(b.id, col.id);
     await setMembershipState(b.id, col.id, { isPinned: true, sortOrder: 3 });
     const m = await db.memberships.get(membershipKey(col.id, b.id));
     expect(m?.isPinned).toBe(true);
@@ -319,10 +319,10 @@ describe('mutation queueing', () => {
 
   it('authenticated writes enqueue mutations with snake_case payloads', async () => {
     await kvSet('authUserId', 'user-1');
-    const c = await saveCollection({ name: 'C' });
+    const c = await saveCategory({ name: 'C' });
     const mutations = await db.mutations.toArray();
     expect(mutations).toHaveLength(1);
-    expect(mutations[0].entityType).toBe('collection');
+    expect(mutations[0].entityType).toBe('category');
     expect(mutations[0].entityId).toBe(c.id);
     expect(mutations[0].op).toBe('insert');
     expect(mutations[0].data).toMatchObject({ name: 'C', is_pinned: false });
@@ -330,15 +330,15 @@ describe('mutation queueing', () => {
     expect(await kvGet(ANON_DATA_MARKER)).toBeUndefined();
   });
 
-  it('deleteCollection enqueues tombstones for collection + memberships', async () => {
+  it('deleteCategory enqueues tombstones for category + memberships', async () => {
     await kvSet('authUserId', 'user-1');
-    const col = await saveCollection({ name: 'C' });
+    const col = await saveCategory({ name: 'C' });
     const bm = await saveBookmark({ name: 'B', url: 'https://b.com' });
-    await addToCollection(bm.id, col.id);
+    await addToCategory(bm.id, col.id);
     await db.mutations.clear();
-    await deleteCollection(col.id);
+    await deleteCategory(col.id);
     const ops = (await db.mutations.toArray()).map((m) => `${m.entityType}:${m.op}`);
-    expect(ops).toContain('collection:delete');
+    expect(ops).toContain('category:delete');
     expect(ops).toContain('membership:delete');
   });
 

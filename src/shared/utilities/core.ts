@@ -15,6 +15,23 @@ export function uuid(): string {
 
 export const createId = uuid;
 
+// keeper_apply_mutations requires entity_id to be a uuid (keeper_change_log
+// stores it as uuid), but user_data is keyed by a text data_key. The server
+// ignores entity_id for user_data writes (it uses data.data_key), so derive
+// a stable uuid from the key — deterministic across retries and devices.
+export function uuidFromKey(key: string): string {
+  const parts: string[] = [];
+  for (let round = 0; round < 4; round++) {
+    let h = (0x811c9dc5 ^ round) >>> 0;
+    for (let i = 0; i < key.length; i++) {
+      h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
+    }
+    parts.push(h.toString(16).padStart(8, '0'));
+  }
+  const hex = parts.join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 export function nowIso(): string {
   return new Date().toISOString();
 }

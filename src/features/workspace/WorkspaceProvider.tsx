@@ -11,7 +11,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, kvGet, kvSet } from '../../infrastructure/local-store/db';
 import { useAuth } from '../auth/AuthProvider';
 import { getLimits, shouldPromptLogin, type Limits } from '../entitlements/service';
-import { useSiteConfig } from '../admin/service';
+import { useSiteConfigState } from '../admin/service';
+import { ensureAnonymousStarterWorkspace } from './services/starterWorkspace';
 import {
   applyUserSettingsToDom,
   resolveBackgroundImageUrl,
@@ -26,7 +27,7 @@ import { initActivityLogging } from '../activity/service';
 
 export type View =
   | { type: 'dashboard' }
-  | { type: 'collection'; id: string }
+  | { type: 'category'; id: string }
   | {
       type: 'panel';
       panel: 'settings' | 'sync' | 'checkpoints' | 'transfer' | 'themes' | 'lists' | 'activity';
@@ -58,7 +59,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [loginPrompt, setLoginPrompt] = useState({ show: false, reason: '' });
   const [promptDismissed, setPromptDismissed] = useState(false);
 
-  const siteConfig = useSiteConfig();
+  const { config: siteConfig, ready: siteConfigReady } = useSiteConfigState();
   const persistedSettings =
     useLiveQuery(async () => {
       const s = await db.settings.get('self');
@@ -75,6 +76,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     initActivityLogging();
   }, []);
+
+  // Anonymous visitors get the admin-managed starter categories once the
+  // public site config has loaded. Registered accounts are seeded by the
+  // database trigger instead, so hydration remains the source of truth.
+  useEffect(() => {
+    if (mode !== 'anonymous' || !siteConfigReady) return;
+    void ensureAnonymousStarterWorkspace(siteConfig);
+  }, [mode, siteConfigReady, siteConfig]);
 
   // apply theme/settings to CSS variables (spec §8) and publish region
   // preferences so every date/time in the app formats consistently.
@@ -115,7 +124,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const owner = await kvGet<string>(WORKSPACE_OWNER_KEY);
       if (owner && owner !== 'anonymous') return;
       const counts = await Promise.all([
-        db.collections.count(),
+        db.categories.count(),
         db.bookmarks.count(),
         db.widgets.count(),
       ]);

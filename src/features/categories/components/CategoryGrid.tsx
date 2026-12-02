@@ -2,27 +2,27 @@ import { useRef } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
-import type { Collection, Site } from '../../../shared/types/ui';
+import type { Category, Site } from '../../../shared/types/ui';
 import { useGsapEnter } from '../../../shared/hooks/useGsap';
 import { SortableSiteCard, SiteDragPreview } from './SiteCard';
 
 export { SiteDragPreview };
 
-export function CollectionGrid({
-  collection,
+export function CategoryGrid({
+  category,
   onMenu,
   onAdd,
 }: {
-  collection: Collection;
+  category: Category;
   onMenu: (site: Site, rect: DOMRect) => void;
   onAdd: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
-    id: `collection-grid:${collection.id}`,
-    data: { collectionId: collection.id },
+    id: `category-grid:${category.id}`,
+    data: { categoryId: category.id },
   });
   const gridRef = useRef<HTMLDivElement | null>(null);
-  useGsapEnter(gridRef, [collection.id], {
+  useGsapEnter(gridRef, [category.id], {
     selector: '.site-card, .add-site-card',
     y: 12,
     duration: 0.28,
@@ -37,14 +37,14 @@ export function CollectionGrid({
       className={`sites-grid relative grid flex-1 content-start justify-start grid-cols-[repeat(auto-fill,minmax(115px,125px))] gap-[14px] pt-[14px] max-[760px]:grid-cols-[repeat(auto-fill,minmax(105px,115px))] max-[760px]:gap-3 max-[430px]:grid-cols-[repeat(auto-fill,minmax(100px,108px))] max-[430px]:gap-[10px] ${isOver ? 'drop-target' : ''}`}
     >
       <SortableContext
-        items={collection.sites.map((site) => site.id)}
+        items={category.sites.map((site) => site.id)}
         strategy={rectSortingStrategy}
       >
-        {collection.sites.map((site, index) => (
+        {category.sites.map((site, index) => (
           <SortableSiteCard
             key={site.id}
             site={site}
-            collectionId={collection.id}
+            categoryId={category.id}
             index={index}
             onMenu={onMenu}
           />
@@ -53,7 +53,7 @@ export function CollectionGrid({
       <button
         className="add-site-card aspect-square h-full w-full flex-col items-center justify-center gap-2 rounded-[10px] p-[9px] text-center max-[760px]:p-[8px]"
         data-context-menu="add-site"
-        data-collection-id={collection.id}
+        data-category-id={category.id}
         onClick={onAdd}
       >
         <span className="add-circle mb-0 grid h-[40px] w-[40px] flex-none place-items-center rounded-[8px]">

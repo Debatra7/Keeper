@@ -19,15 +19,46 @@ const CORS_HEADERS = {
 };
 
 const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+// SVG is deliberately excluded: it can carry JavaScript and would execute on
+// the public Supabase storage origin. Types are verified from magic bytes.
 const ALLOWED_TYPES = new Set([
   'image/png',
   'image/jpeg',
   'image/webp',
-  'image/svg+xml',
   'image/x-icon',
   'image/vnd.microsoft.icon',
 ]);
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/x-icon': 'ico',
+  'image/vnd.microsoft.icon': 'ico',
+};
 const BUCKET = 'site-assets';
+
+function detectImageType(bytes: Uint8Array): string | null {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  )
+    return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return 'image/jpeg';
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  )
+    return 'image/webp';
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0x01 && bytes[3] === 0x00
+  )
+    return 'image/x-icon';
+  return null;
+}
 
 function signToken(payload: string, secret: string): string {
   return createHmac('sha256', secret).update(payload).digest('hex');
@@ -55,7 +86,7 @@ function verifyAdminToken(token: string, secret: string): boolean {
   try {
     const payload = JSON.parse(atob(encoded)) as { role?: string; exp?: number };
     if (payload.role !== 'admin') return false;
-    if (typeof payload.exp === 'number' && payload.exp < Math.floor(Date.now() / 1000))
+    if (typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000))
       return false;
     return true;
   } catch {
@@ -103,6 +134,15 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // Reject oversized bodies before buffering the multipart payload.
+  const contentLength = Number(req.headers.get('content-length') || '0');
+  if (contentLength > MAX_FILE_SIZE + 64 * 1024) {
+    return new Response(
+      JSON.stringify({ error: `File too large (max ${MAX_FILE_SIZE / 1024 / 1024} MB)` }),
+      { status: 413, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+    );
+  }
+
   // Parse multipart form data
   let formData: FormData;
   try {
@@ -129,17 +169,20 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  if (!ALLOWED_TYPES.has(file.type)) {
+  const bytes = await file.arrayBuffer();
+
+  // Trust the bytes, not the client-declared file.type or file name.
+  const detectedType = detectImageType(new Uint8Array(bytes));
+  if (!detectedType || !ALLOWED_TYPES.has(detectedType)) {
     return new Response(
       JSON.stringify({
-        error: `Unsupported file type "${file.type}". Allowed: PNG, JPEG, WebP, SVG, ICO.`,
+        error: `Unsupported file type. Allowed: PNG, JPEG, WebP, ICO.`,
       }),
       { status: 415, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
     );
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
-  const storagePath = `favicon.${ext}`;
+  const storagePath = `favicon.${EXTENSIONS[detectedType] || 'png'}`;
 
   const supabase = createClient(supabaseUrl, serviceRoleKey);
 
@@ -154,17 +197,15 @@ Deno.serve(async (req: Request) => {
     console.error('Failed to create bucket:', bucketError);
   }
 
-  const bytes = await file.arrayBuffer();
-
   const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, bytes, {
-    contentType: file.type,
+    contentType: detectedType,
     upsert: true,
     cacheControl: '3600',
   });
 
   if (uploadError) {
     console.error('Failed to upload favicon:', uploadError);
-    return new Response(JSON.stringify({ error: uploadError.message }), {
+    return new Response(JSON.stringify({ error: 'Failed to upload favicon.' }), {
       status: 500,
       headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
     });

@@ -19,24 +19,24 @@ workspace data are surfaced inside **Settings → Data** subsections.
 
 ## workspace — `features/workspace`
 
-- `WorkspaceProvider` — active collection, live Dexie queries
+- `WorkspaceProvider` — active category, live Dexie queries
   (`dexie-react-hooks`), tombstone filtering, sort order.
 
-## collections — `features/collections`
+## categories — `features/categories`
 
-- Collections CRUD (`CollectionModal`, `CollectionForm`,
-  `CollectionStylePanel`), sidebar, and the topbar tab strip.
+- Categories CRUD (`CategoryModal`, `CategoryForm`,
+  `CategoryStylePanel`), sidebar, and the topbar tab strip.
 - Tab strip: 7 tabs/page, dnd-kit reorder persisted via
-  `reorderCollections`, hover-flip page arrows, drag-overlay ghost.
-- v1-style site cards (`SiteCard`, `SiteModal`, `CollectionGrid`) with
-  favicons, context menus, and cross-collection drag.
+  `reorderCategories`, hover-flip page arrows, drag-overlay ghost.
+- v1-style site cards (`SiteCard`, `SiteModal`, `CategoryGrid`) with
+  favicons, context menus, and cross-category drag.
 
 ## bookmarks — `features/bookmarks`
 
 - `BookmarkGrid` + `BookmarkForm` — zod-validated, `normalizeUrl`/
   `ensureHttpUrl` URL handling, membership writes via sync-queued helpers
-  (`addToCollection`/`removeFromCollection`,
-  `reorderCollectionBookmarks`).
+  (`addToCategory`/`removeFromCategory`,
+  `reorderCategoryBookmarks`).
 
 ## widgets — `features/widgets`
 
@@ -57,7 +57,7 @@ workspace data are surfaced inside **Settings → Data** subsections.
 ## settings — `features/settings`
 
 - `SettingsPanel` — v1 multi-section layout (Profile, Appearance,
-  Collections, Data). Appearance includes themes; Data holds sync,
+  Categories, Data). Appearance includes themes; Data holds sync,
   checkpoints, transfer, and activity tools. `services/reset.ts` implements
   the three-scope delete (local-only / cloud-only / both) behind a
   drag-to-confirm `SlideToConfirm`.
@@ -65,7 +65,7 @@ workspace data are surfaced inside **Settings → Data** subsections.
 ## import-export — `features/import-export`
 
 - `TransferPanel` + `service.ts` + `netscape.ts`.
-- Formats: Netscape bookmark HTML, collection/workspace/theme port
+- Formats: Netscape bookmark HTML, category/workspace/theme port
   manifests. Manifest import dedupes, remaps ids (incl. `widget_data` and
   `list_items.bookmarkId` refs), skips tombstones, honors the 25 MB HTML cap.
 

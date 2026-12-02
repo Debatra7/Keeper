@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 
 export const FONT_SIZES = [
   { label: 'Small', value: 14 },
@@ -44,6 +44,15 @@ export interface FontOption {
   previewFontFamily?: string;
 }
 
+export interface FontSelectorAddFont {
+  /** Called with the raw entered value; return true when accepted so the
+   *  input clears (return false/void to keep it, e.g. on validation error). */
+  onAdd: (value: string) => boolean | void;
+  error?: string | null;
+  disabled?: boolean;
+  placeholder?: string;
+}
+
 export function FontSelector({
   value,
   options,
@@ -51,6 +60,7 @@ export function FontSelector({
   size,
   onSizeChange,
   defaultOption,
+  addFont,
 }: {
   value: string;
   options: readonly string[];
@@ -58,8 +68,10 @@ export function FontSelector({
   size?: FontSize;
   onSizeChange?: (size: FontSize) => void;
   defaultOption?: FontOption;
+  addFont?: FontSelectorAddFont;
 }) {
   const [open, setOpen] = useState(false);
+  const [addValue, setAddValue] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -143,6 +155,41 @@ export function FontSelector({
               {value === font.value && <span className="font-option-current">Selected</span>}
             </button>
           ))}
+          {addFont && (
+            <div className="col-span-full flex flex-col gap-1.5 rounded-lg border border-dashed border-[var(--line)] p-2.5">
+              <div className="flex items-center gap-2">
+                <input
+                  className="field min-w-0 flex-1"
+                  value={addValue}
+                  disabled={addFont.disabled}
+                  placeholder={addFont.placeholder ?? 'Font name or Google Fonts link'}
+                  aria-label="New font name or Google Fonts link"
+                  onChange={(e) => setAddValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (addFont.onAdd(addValue) === true) setAddValue('');
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn shrink-0"
+                  disabled={addFont.disabled || !addValue.trim()}
+                  onClick={() => {
+                    if (addFont.onAdd(addValue) === true) setAddValue('');
+                  }}
+                >
+                  <Plus size={13} /> Add
+                </button>
+              </div>
+              {addFont.error && (
+                <p className="text-[calc(11px_*_var(--font-scale,_1))] text-[var(--danger)]">
+                  {addFont.error}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
       {size !== undefined && onSizeChange && (
