@@ -86,7 +86,7 @@ function verifyAdminToken(token: string, secret: string): boolean {
   try {
     const payload = JSON.parse(atob(encoded)) as { role?: string; exp?: number };
     if (payload.role !== 'admin') return false;
-    if (typeof payload.exp === 'number' && payload.exp < Math.floor(Date.now() / 1000))
+    if (typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000))
       return false;
     return true;
   } catch {
@@ -132,6 +132,15 @@ Deno.serve(async (req: Request) => {
       status: 401,
       headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
     });
+  }
+
+  // Reject oversized bodies before buffering the multipart payload.
+  const contentLength = Number(req.headers.get('content-length') || '0');
+  if (contentLength > MAX_FILE_SIZE + 64 * 1024) {
+    return new Response(
+      JSON.stringify({ error: `File too large (max ${MAX_FILE_SIZE / 1024 / 1024} MB)` }),
+      { status: 413, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+    );
   }
 
   // Parse multipart form data
@@ -196,7 +205,7 @@ Deno.serve(async (req: Request) => {
 
   if (uploadError) {
     console.error('Failed to upload favicon:', uploadError);
-    return new Response(JSON.stringify({ error: uploadError.message }), {
+    return new Response(JSON.stringify({ error: 'Failed to upload favicon.' }), {
       status: 500,
       headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
     });
